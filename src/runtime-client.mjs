@@ -76,15 +76,16 @@ export class RuntimeClient {
     });
   }
 
-  async command(principal, operation) {
+  async command(principal, operation, grantId) {
     if (!operations.has(operation)) throw new RuntimeUnavailable('UNSUPPORTED_RUNTIME_OPERATION');
-    if (operation === 'execute' && !principal?.scopes?.includes('device.bridge.execute')) {
-      throw new RuntimeUnavailable('EXECUTION_SCOPE_REQUIRED');
+    if (!principal?.subject || !principal?.tenantId) throw new RuntimeUnavailable('PRINCIPAL_OR_TENANT_REQUIRED');
+    if (operation === 'execute' && (typeof grantId !== 'string' || !grantId)) {
+      throw new RuntimeUnavailable('CREATOR_GRANT_REQUIRED');
     }
     throw new RuntimeUnavailable('CANONICAL_COMMAND_BINDING_UNAVAILABLE');
   }
 
-  async submit(principal) { return this.command(principal, 'execute'); }
+  async submit(principal, input) { return this.command(principal, 'execute', input?.grantId); }
   async read() { throw new RuntimeUnavailable('CANONICAL_OUTPUT_BINDING_UNAVAILABLE'); }
   async verify() { throw new RuntimeUnavailable('CANONICAL_EVIDENCE_BINDING_UNAVAILABLE'); }
   async evidence() { throw new RuntimeUnavailable('CANONICAL_EVIDENCE_BINDING_UNAVAILABLE'); }

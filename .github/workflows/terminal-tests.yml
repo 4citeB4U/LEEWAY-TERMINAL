@@ -1,0 +1,47 @@
+# LEEWAY HEADER — DO NOT REMOVE
+# REGION: LEEWAY.TERMINAL.CI
+# TAG: D061.TERMINAL.CROSS.PLATFORM.TESTS.V1
+# WHAT: Run Terminal source tests on supported operating systems.
+# WHY: Measure portable source behavior on Ubuntu, Windows and macOS.
+# WHO: LeeWay Terminal maintainers.
+# WHERE: .github/workflows/terminal-tests.yml.
+# WHEN: 2026-12-20.
+# HOW: Matrix Node.js 22 install, test, and dependency audit.
+# AUTHORITY: Terminal source verification only; no live authority or production qualification.
+
+name: Terminal cross-platform tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - feat/d061-terminal-mcp
+      - feat/d061-terminal-stage041
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run Terminal fixture tests
+        run: npm test
+      - name: Check dependency advisories
+        run: npm audit --audit-level=high

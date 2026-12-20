@@ -25,12 +25,15 @@ Configure these values from the authorized deployment and Zitadel application re
 | `ZITADEL_JWKS_URL` | Trusted issuer HTTPS key set URL |
 | `LEEWAY_TERMINAL_AUDIENCE` | Audience issued for the Terminal resource |
 | `LEEWAY_TERMINAL_ALLOWED_ORIGINS` | Optional comma-separated additional trusted browser origins |
+| `LEEWAY_TERMINAL_OAUTH_SCOPES` | Optional comma-separated scopes advertised to clients, confirmed with the identity owner |
 
-The issuer must be configured to issue tokens with the Terminal audience for the registered client. Verify the actual issuer metadata and client registration with the identity owner. The service publishes protected-resource metadata at `/.well-known/oauth-protected-resource/mcp`. An unauthenticated MCP request receives a Bearer challenge pointing to that metadata when configuration is available. Missing bindings fail closed.
+The issuer must be configured to issue tokens with the Terminal audience for the registered client. The server accepts only the `urn:zitadel:iam:user:resourceowner:id` organization claim for tenant identity. Zitadel documents `urn:zitadel:iam:user:resourceowner` as the scope requesting that claim and `urn:zitadel:iam:org:project:id:{projectid}:aud` for a project audience. Confirm the actual project ID and client flow before configuring the advertised scopes. See [Zitadel scopes](https://zitadel.com/docs/apis/openidoauth/scopes). Verify the actual issuer metadata and client registration with the identity owner. The service publishes protected-resource metadata at `/.well-known/oauth-protected-resource/mcp`. An unauthenticated MCP request receives a Bearer challenge pointing to that metadata when configuration is available. Missing bindings fail closed.
 
 Register the public `/mcp` URL as its own MCP connection in the authorized ChatGPT workspace. The client registration and redirect URIs must match the identity provider's supported OAuth flow. Do not reuse a Device Bridge audience or put credentials in source.
 
 ## Execution
+
+The host must supply an authenticated Creator grant adapter for each operation. The local adapter seam checks the principal, tenant, operation, request digest and expiration. This seam is not the canonical grant authority. Without it, operations are denied.
 
 The current source has no registered canonical Runtime command tool, durable session/output contract, or trusted upstream credential provider. The Terminal denies those operations. Setting a Runtime URL alone does not enable execution. The Runtime owner must publish and qualify the required interfaces and audience/scope rules before an adapter can be enabled.
 

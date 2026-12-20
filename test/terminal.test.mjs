@@ -14,7 +14,7 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { createServer } from 'node:http';
 import { z } from 'zod';
 
-const principal = (scopes = ['device.bridge.execute']) => ({ subject: 'user1', tenantId: 'tenant1', scopes, audience: 'https://terminal.example/mcp' });
+const principal = (scopes = []) => ({ subject: 'user1', tenantId: 'tenant1', scopes, audience: 'https://terminal.example/mcp' });
 
 test('identity configuration missing fails closed', async () => {
   await assert.rejects(createTokenVerifier({})('Bearer x'), /IDENTITY_BINDING_UNAVAILABLE/);
@@ -26,12 +26,12 @@ test('discovery requires a trusted upstream credential binding', async () => {
     fetchImpl: async () => { throw Error('must not connect'); } });
   await assert.rejects(client.discover(principal()), /UPSTREAM_CREDENTIAL_BINDING_UNAVAILABLE/);
 });
-test('execution scope and missing command binding fail before transport', async () => {
+test('execution grant and missing command binding fail before transport', async () => {
   let calls = 0;
   const client = new RuntimeClient({ endpoint: 'https://runtime.example/mcp', upstreamAudience: 'runtime',
     credentialProvider: async () => { calls++; return { token: 'secret', audience: 'runtime' }; } });
-  await assert.rejects(client.submit(principal([]), { command: 'x', requestId: 'corr-1' }), /EXECUTION_SCOPE_REQUIRED/);
-  await assert.rejects(client.submit(principal(), { command: 'x', requestId: 'corr-1' }), /CANONICAL_COMMAND_BINDING_UNAVAILABLE/);
+  await assert.rejects(client.submit(principal([]), { command: 'x', requestId: 'corr-1' }), /CREATOR_GRANT_REQUIRED/);
+  await assert.rejects(client.submit(principal(), { command: 'x', requestId: 'corr-1', grantId: 'fixture-grant' }), /CANONICAL_COMMAND_BINDING_UNAVAILABLE/);
   await assert.rejects(client.command(principal(), 'run-shell'), /UNSUPPORTED_RUNTIME_OPERATION/);
   assert.equal(calls, 0);
 });
@@ -128,7 +128,7 @@ test('actual MCP transport discovers catalog without inferring command bindings'
   assert.ok(catalog.discoveredToolNames.includes('runtime_health'));
   assert.ok(catalog.discoveredToolNames.includes('fixture_command'));
   const before = calls.length;
-  await assert.rejects(client.submit(principal(), { command: 'bounded', requestId: 'corr-99' }), /CANONICAL_COMMAND_BINDING_UNAVAILABLE/);
+  await assert.rejects(client.submit(principal(), { command: 'bounded', requestId: 'corr-99', grantId: 'fixture-grant' }), /CANONICAL_COMMAND_BINDING_UNAVAILABLE/);
   await assert.rejects(client.read(principal(), { sessionId: 's', cursor: 0 }), /CANONICAL_OUTPUT_BINDING_UNAVAILABLE/);
   assert.equal(calls.length, before);
   assert.equal(commandCalls, 0);

@@ -84,8 +84,8 @@ test('JWT verification requires signed, unexpired tokens for the configured issu
   const verifier = createTokenVerifier({
     issuer: base, audience: 'terminal-audience', jwksUrl: base + '/keys', allowInsecureLoopback: true
   });
-  const token = async (audience, expiry) => {
-    let jwt = new SignJWT({ org_id: 'tenant-1', scope: 'device.bridge.execute' })
+  const token = async (audience, expiry, claims = { 'urn:zitadel:iam:user:resourceowner:id': 'tenant-1', scope: 'openid' }) => {
+    let jwt = new SignJWT(claims)
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
       .setIssuer(base).setSubject('alice').setAudience(audience);
     if (expiry) jwt = jwt.setExpirationTime(expiry);
@@ -94,7 +94,44 @@ test('JWT verification requires signed, unexpired tokens for the configured issu
   const principal = await verifier('Bearer ' + await token('terminal-audience', '5m'));
   assert.equal(principal.subject, 'alice');
   assert.equal(principal.tenantId, 'tenant-1');
+  await assert.rejects(verifier('Bearer ' + await token('terminal-audience', '5m', { org_id: 'tenant-1', tenant_id: 'tenant-1', creator: true })), /PRINCIPAL_OR_TENANT_MISSING/);
   for (const invalid of [await token('other', '5m'), await token('terminal-audience', '-1m'), await token('terminal-audience')]) {
     await assert.rejects(verifier('Bearer ' + invalid), /INVALID_ACCESS_TOKEN/);
   }
+});
+
+test('operation grants must match the exact request before delegation', { timeout: 15000 }, async (t) => {
+  let mode = 'mismatch';
+  let calls = 0;
+  const http = createHttpService({
+    oauth: { resourceUrl: 'https://terminal.example/mcp', issuer: 'https://identity.example', scopes: ['openid'] },
+    verifyToken: async () => ({ subject: 'alice', tenantId: 'tenant-1', scopes: [] }),
+    authorizeOperation: async ({ principal, operation, inputSha256 }) => ({
+      state: 'AUTHORIZED', principal: principal.subject, tenantId: principal.tenantId,
+      operation, inputSha256: mode === 'mismatch' ? 'wrong' : inputSha256,
+      grantId: 'fixture-grant', expiresAt: new Date(Date.now() + (mode === 'expired' ? -1000 : 60000)).toISOString()
+    }),
+    runtime: { submit: async (_principal, input) => { calls++; return { grantId: input.grantId }; } }
+  });
+  await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
+  const client = new Client({ name: 'grant-test', version: '1' });
+  t.after(async () => {
+    await client.close();
+    http.closeAllConnections();
+    await new Promise(resolve => http.close(resolve));
+  });
+  const base = 'http://127.0.0.1:' + http.address().port;
+  const metadata = await (await fetch(base + '/.well-known/oauth-protected-resource/mcp')).json();
+  assert.deepEqual(metadata.scopes_supported, ['openid']);
+  await client.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'), {
+    requestInit: { headers: { authorization: 'Bearer fixture' } }
+  }));
+  const call = () => client.callTool({ name: 'terminal_command_submit', arguments: { command: 'fixture', requestId: 'test-1' } });
+  assert.equal((await call()).isError, true);
+  mode = 'expired';
+  assert.equal((await call()).isError, true);
+  assert.equal(calls, 0);
+  mode = 'valid';
+  assert.notEqual((await call()).isError, true);
+  assert.equal(calls, 1);
 });

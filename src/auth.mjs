@@ -9,7 +9,18 @@ export class AuthorizationError extends Error {
   constructor(code = 'UNAUTHORIZED') { super(code); this.code = code; }
 }
 
-export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope, allowInsecureLoopback = false } = {}) {
+// Zitadel's resource-owner organization is the only accepted tenant claim.
+export function principalFromVerifiedPayload(payload) {
+  const tenantId = payload?.['urn:zitadel:iam:user:resourceowner:id'];
+  if (typeof payload?.sub !== 'string' || !payload.sub || typeof tenantId !== 'string' || !tenantId) {
+    throw new AuthorizationError('PRINCIPAL_OR_TENANT_MISSING');
+  }
+  const scopes = Array.isArray(payload.scope) ? payload.scope.filter(s => typeof s === 'string') :
+    String(payload.scope ?? '').split(' ').filter(Boolean);
+  return Object.freeze({ subject: payload.sub, tenantId, scopes: [...new Set(scopes)], audience: payload.aud });
+}
+
+export function createTokenVerifier({ issuer, audience, jwksUrl, allowInsecureLoopback = false } = {}) {
   const unavailable = async () => { throw new AuthorizationError('IDENTITY_BINDING_UNAVAILABLE'); };
   if (!issuer || !audience || !jwksUrl) return unavailable;
   let jwks;
@@ -27,11 +38,7 @@ export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope, 
     let payload;
     try { ({ payload } = await jwtVerify(authorization.slice(7), jwks, { issuer, audience, algorithms: ['RS256', 'ES256'], requiredClaims: ['exp', 'sub'] })); }
     catch { throw new AuthorizationError('INVALID_ACCESS_TOKEN'); }
-    const tenantId = payload['urn:zitadel:iam:org:id'] ?? payload.org_id ?? payload.tenant_id;
-    const scopes = new Set([...(Array.isArray(payload.scope) ? payload.scope : String(payload.scope ?? '').split(' ')), ...(Array.isArray(payload.roles) ? payload.roles : [])]);
-    if (!payload.sub || !tenantId) throw new AuthorizationError('PRINCIPAL_OR_TENANT_MISSING');
-    if (requiredScope && !scopes.has(requiredScope) && payload.creator !== true) throw new AuthorizationError('REQUIRED_SCOPE_MISSING');
-    return Object.freeze({ subject: payload.sub, tenantId: String(tenantId), scopes: [...scopes], creator: payload.creator === true, audience: payload.aud });
+    return principalFromVerifiedPayload(payload);
   };
 }
 
