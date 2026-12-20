@@ -1,0 +1,75 @@
+# LEEWAY HEADER — DO NOT REMOVE
+# REGION: LEEWAY.TERMINAL.CI
+# TAG: D061.TERMINAL.CROSS.PLATFORM.TESTS.V1
+# WHAT: Run Terminal source tests on supported operating systems.
+# WHY: Measure portable source behavior on Ubuntu, Windows and macOS.
+# WHO: LeeWay Terminal maintainers.
+# WHERE: .github/workflows/terminal-tests.yml.
+# WHEN: 2026-12-20.
+# HOW: Matrix Node.js 22 install, test, and dependency audit.
+# AUTHORITY: Terminal source verification only; no live authority or production qualification.
+
+name: Terminal cross-platform tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - feat/d061-terminal-mcp
+      - feat/d061-terminal-stage041
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run Terminal fixture tests
+        run: npm test
+      - name: Check dependency advisories
+        run: npm audit --audit-level=high
+      - name: Parse staging PowerShell
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/Initialize-TerminalStaging.ps1').Path, [ref] $tokens, [ref] $parseErrors)
+          if ($parseErrors.Count) {
+            $parseErrors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+      - name: Verify isolated Railway CLI and blocked summary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'leeway-railway-cli'
+          npm.cmd install --prefix $root --no-save --no-package-lock --no-audit --no-fund '@railway/cli@5.91.2'
+          if ($LASTEXITCODE -ne 0) { throw 'CLI_INSTALL_FAILED' }
+          $bin = Join-Path $root 'node_modules/.bin'
+          & (Join-Path $bin 'railway.cmd') --version
+          if ($LASTEXITCODE -ne 0) { throw 'CLI_VERSION_FAILED' }
+          $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+          $env:ZITADEL_ISSUER = ''
+          $env:LEEWAY_TERMINAL_ZITADEL_PROJECT_ID = ''
+          $result = & ./scripts/Initialize-TerminalStaging.ps1 6>&1 | Out-String
+          if ($result -notmatch '===== LEEWAY COPY-BACK =====' -or $result -notmatch 'IDENTITY_CONFIGURATION_MISSING=') {
+            throw 'BLOCKED_SUMMARY_NOT_FOUND'
+          }
