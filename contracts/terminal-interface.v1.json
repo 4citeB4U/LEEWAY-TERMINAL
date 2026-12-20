@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leeway.local/contracts/terminal-interface.v1.json",
+  "title": "LeeWay Universal Terminal MCP Interface",
+  "version": "1.0.0",
+  "description": "Provider-independent MCP interface that delegates authorized execution to existing LeeWay authorities.",
+  "authority": "LEEWAY-TERMINAL; execution and identity remain owned by their canonical services",
+  "tools": {
+    "terminal_capabilities": { "input": {}, "output": { "identityState": "string", "executionState": "string", "tools": "array" } },
+    "terminal_session_create": { "input": { "workId": "string", "capability": "string", "timeoutMs": "integer" }, "output": { "sessionId": "string", "state": "string" } },
+    "terminal_command_submit": { "input": { "sessionId": "string", "command": "string", "requestId": "string" }, "output": { "executionId": "string", "state": "string" } },
+    "terminal_output_read": { "input": { "sessionId": "string", "cursor": "integer", "maxBytes": "integer" }, "output": { "text": "string", "nextCursor": "integer", "state": "string" } },
+    "terminal_session_cancel": { "input": { "sessionId": "string", "reason": "string" }, "output": { "state": "string" } },
+    "terminal_session_terminate": { "input": { "sessionId": "string" }, "output": { "state": "string" } },
+    "terminal_evidence_get": { "input": { "sessionId": "string" }, "output": { "evidenceState": "string", "references": "array" } }
+  },
+  "invariants": [
+    "Connectivity never implies command authorization.",
+    "All execution is delegated to a configured canonical Runtime Fabric adapter.",
+    "Unavailable identity or execution bindings fail closed.",
+    "Tenant and principal identity come only from a validated signed access token.",
+    "Terminal stores session correlation and output cursors, not canonical receipts.",
+    "No unrestricted shell or provider-specific model assumptions are exposed."
+  ]
+}
