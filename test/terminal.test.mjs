@@ -5,7 +5,7 @@ TAG: LEEWAY.TERMINAL.BOUNDARY.TESTS.V1
 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTokenVerifier } from '../src/auth.mjs';
+import { createTokenVerifier, principalFromVerifiedPayload } from '../src/auth.mjs';
 import { RuntimeClient } from '../src/runtime-client.mjs';
 import { createTerminalServer } from '../src/server.mjs';
 import { createHttpService } from '../src/server.mjs';
@@ -14,25 +14,47 @@ test('identity configuration missing fails closed', async () => {
   await assert.rejects(createTokenVerifier({})('Bearer x'), /IDENTITY_BINDING_UNAVAILABLE/);
 });
 
+test('ZITADEL tenant resolves only from resource-owner claim and Creator claim cannot replace execution scope', () => {
+  const base = { sub: 'subject-a', 'urn:zitadel:iam:user:resourceowner:id': 'tenant-a', scope: 'openid terminal.execute', creator: true };
+  assert.equal(principalFromVerifiedPayload(base).tenantId, 'tenant-a');
+  assert.throws(() => principalFromVerifiedPayload({ ...base, scope: 'openid', 'urn:zitadel:iam:user:resourceowner:id': undefined, tenant_id: 'tenant-a' }), /PRINCIPAL_OR_TENANT_MISSING/);
+  assert.throws(() => principalFromVerifiedPayload({ ...base, scope: 'openid' }), /EXECUTION_SCOPE_REQUIRED/);
+});
+
 test('runtime configuration missing fails closed', async () => {
   await assert.rejects(new RuntimeClient().discover({ subject: 's', tenantId: 't' }), /RUNTIME_BINDING_UNAVAILABLE/);
 });
 
-test('runtime adapter forwards tenant and principal but not caller shell execution', async () => {
+test('runtime adapter delegates only through explicitly injected owner binding', async () => {
   let seen;
-  const client = new RuntimeClient({ baseUrl: 'https://runtime.invalid', serviceToken: 'fixture', fetchImpl: async (url, init) => {
-    seen = { url, init }; return new Response(JSON.stringify({ state: 'ACCEPTED' }), { status: 200 });
-  } });
+  const client = new RuntimeClient({ delegate: async call => { seen = call; return { state: 'ACCEPTED' }; } });
   const result = await client.submit({ subject: 'user1', tenantId: 'tenant1' }, { sessionId: 's/1', command: 'echo fixture', requestId: 'r' });
   assert.equal(result.state, 'ACCEPTED');
-  assert.match(seen.url, /sessions\/s%2F1\/commands$/);
-  assert.equal(seen.init.headers['x-leeway-tenant'], 'tenant1');
-  assert.equal(seen.init.headers['x-leeway-subject'], 'user1');
+  assert.equal(seen.operation, 'submit');
+  assert.equal(seen.principal.tenantId, 'tenant1');
+  assert.equal(seen.input.command, 'echo fixture');
+});
+
+test('Creator authorization cannot be inferred from token claims and expired grants are denied', async () => {
+  const now = Date.now();
+  const principal = { subject: 'u1', tenantId: 't1', creator: true };
+  const runtime = { create: async () => ({ sessionId: 'must-not-run' }) };
+  const server = createTerminalServer({ verifyToken: async () => principal, runtime });
+  const create = server._registeredTools.terminal_session_create;
+  const denied = await create.handler({ workId: 'w', capability: 'test', timeoutMs: 1000 }, { requestInfo: { headers: {} } });
+  assert.equal(denied.isError, true);
+  assert.match(denied.content[0].text, /CREATOR_GRANT_AUTHORITY_UNAVAILABLE/);
+
+  const expired = createTerminalServer({ verifyToken: async () => principal, runtime, authorizeOperation: async ({ principal: p, operation }) => ({ state: 'AUTHORIZED', principal: p.subject, tenantId: p.tenantId, operation, grantId: 'grant-fixture', expiresAt: new Date(now - 1000).toISOString() }) })._registeredTools.terminal_session_create;
+  const expiredResult = await expired.handler({ workId: 'w', capability: 'test', timeoutMs: 1000 }, { requestInfo: { headers: {} } });
+  assert.equal(expiredResult.isError, true);
+  assert.match(expiredResult.content[0].text, /CREATOR_GRANT_DENIED/);
 });
 
 test('missing runtime denies execution and reports non-authoritative discovery state', async () => {
   const runtime = new RuntimeClient();
-  const server = createTerminalServer({ verifyToken: async () => ({ subject: 'u1', tenantId: 't1' }), runtime });
+  const authorizeOperation = async ({ principal, operation }) => ({ state: 'AUTHORIZED', principal: principal.subject, tenantId: principal.tenantId, operation, grantId: 'fixture-grant', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+  const server = createTerminalServer({ verifyToken: async () => ({ subject: 'u1', tenantId: 't1' }), authorizeOperation, runtime });
   const discover = server._registeredTools.terminal_capabilities;
   assert.ok(discover, 'capability tool registered');
   const answer = await discover.handler({}, { requestInfo: { headers: {} } });
@@ -47,7 +69,8 @@ test('session ownership is tenant and subject scoped before delegated read', asy
   let reads = 0;
   const runtime = { discover: async () => ({}), create: async () => ({ sessionId: 'sid' }), submit: async () => ({}), read: async () => { reads++; return {}; }, cancel: async () => ({}), terminate: async () => ({}), evidence: async () => ({}) };
   let principal = { subject: 'owner', tenantId: 'tenant-a' };
-  const server = createTerminalServer({ verifyToken: async () => principal, runtime });
+  const authorizeOperation = async ({ principal: p, operation }) => ({ state: 'AUTHORIZED', principal: p.subject, tenantId: p.tenantId, operation, grantId: 'fixture-grant', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+  const server = createTerminalServer({ verifyToken: async () => principal, authorizeOperation, runtime });
   const create = server._registeredTools.terminal_session_create;
   const read = server._registeredTools.terminal_output_read;
   const extra = { requestInfo: { headers: {} } };
@@ -55,7 +78,27 @@ test('session ownership is tenant and subject scoped before delegated read', asy
   principal = { subject: 'other', tenantId: 'tenant-a' };
   const denied = await read.handler({ sessionId: 'sid', cursor: 0, maxBytes: 10 }, extra);
   assert.equal(denied.isError, true);
+  principal = { subject: 'owner', tenantId: 'tenant-b' };
+  const crossTenant = await read.handler({ sessionId: 'sid', cursor: 0, maxBytes: 10 }, extra);
+  assert.equal(crossTenant.isError, true);
   assert.equal(reads, 0);
+});
+
+test('execution requests are duplicate-protected per tenant, principal and session', async () => {
+  let submits = 0;
+  const principal = { subject: 'owner', tenantId: 'tenant-a' };
+  const runtime = { create: async () => ({ sessionId: 'sid' }), submit: async () => { submits++; return { state: 'ACCEPTED' }; } };
+  const authorizeOperation = async ({ principal: p, operation }) => ({ state: 'AUTHORIZED', principal: p.subject, tenantId: p.tenantId, operation, grantId: 'fixture-grant', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+  const server = createTerminalServer({ verifyToken: async () => principal, authorizeOperation, runtime });
+  const extra = { requestInfo: { headers: {} } };
+  await server._registeredTools.terminal_session_create.handler({ workId: 'w', capability: 'c', timeoutMs: 1000 }, extra);
+  const args = { sessionId: 'sid', command: 'fixture', requestId: 'a9d4f7ce-f156-4a7e-945e-65d29daa314a' };
+  const submit = server._registeredTools.terminal_command_submit;
+  assert.equal((await submit.handler(args, extra)).isError, undefined);
+  const duplicate = await submit.handler(args, extra);
+  assert.equal(duplicate.isError, true);
+  assert.match(duplicate.content[0].text, /DUPLICATE_EXECUTION_REQUEST/);
+  assert.equal(submits, 1);
 });
 
 test('tool discovery includes lifecycle, output and evidence interfaces', () => {

@@ -12,7 +12,7 @@ import { createServer } from 'node:http';
 import { bearerFromHeaders, createTokenVerifier } from './auth.mjs';
 import { RuntimeClient } from './runtime-client.mjs';
 
-export function createTerminalServer({ verifyToken, runtime, sessions = new Map() }) {
+export function createTerminalServer({ verifyToken, authorizeOperation, runtime, sessions = new Map(), requests = new Set() }) {
   const server = new McpServer({ name: 'leeway-universal-terminal', version: '0.1.0' });
   const getPrincipal = async (extra) => {
     const principal = await verifyToken(bearerFromHeaders(extra?.requestInfo?.headers));
@@ -28,6 +28,17 @@ export function createTerminalServer({ verifyToken, runtime, sessions = new Map(
     if (!session || session.tenantId !== principal.tenantId || session.subject !== principal.subject) throw Object.assign(new Error('SESSION_NOT_FOUND'), { code: 'SESSION_NOT_FOUND' });
     return session;
   };
+  const requireGrant = async (principal, operation, input) => {
+    if (typeof authorizeOperation !== 'function') throw Object.assign(new Error('CREATOR_GRANT_AUTHORITY_UNAVAILABLE'), { code: 'CREATOR_GRANT_AUTHORITY_UNAVAILABLE' });
+    let decision;
+    try { decision = await authorizeOperation({ principal, operation, input }); }
+    catch { throw Object.assign(new Error('CREATOR_GRANT_DENIED'), { code: 'CREATOR_GRANT_DENIED' }); }
+    const expiresAt = Date.parse(decision?.expiresAt);
+    if (decision?.state !== 'AUTHORIZED' || decision.principal !== principal.subject || decision.tenantId !== principal.tenantId || decision.operation !== operation || typeof decision.grantId !== 'string' || !decision.grantId || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      throw Object.assign(new Error('CREATOR_GRANT_DENIED'), { code: 'CREATOR_GRANT_DENIED' });
+    }
+    return decision;
+  };
 
   server.tool('terminal_capabilities', 'Discover Terminal boundary state and delegated execution capabilities.', {}, (args, extra) => invoke(extra, async (p) => {
     let capabilities = null; let runtimeState = 'UNAVAILABLE';
@@ -35,20 +46,28 @@ export function createTerminalServer({ verifyToken, runtime, sessions = new Map(
     return { identityState: 'TOKEN_REQUIRED_PER_REQUEST', executionState: runtimeState, capabilities };
   }));
   server.tool('terminal_session_create', 'Create a tenant and principal scoped delegated execution session.', { workId: z.string().min(1).max(128), capability: z.string().min(1).max(128), timeoutMs: z.number().int().min(100).max(900000).default(120000) }, (args, extra) => invoke(extra, async (p) => {
-    const created = await runtime.create(p, args);
+    const grant = await requireGrant(p, 'terminal.session.create', args);
+    const created = await runtime.create(p, { ...args, grantId: grant.grantId });
     if (!created?.sessionId) throw Object.assign(new Error('RUNTIME_SESSION_ID_MISSING'), { code: 'INVALID_RUNTIME_RESPONSE' });
     sessions.set(created.sessionId, { tenantId: p.tenantId, subject: p.subject, createdAt: new Date().toISOString() });
     return created;
   }));
-  server.tool('terminal_command_submit', 'Submit a command through the existing authorized runtime; no local shell is exposed.', { sessionId: z.string().min(1), command: z.string().min(1).max(32768), requestId: z.string().uuid() }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.submit(p, args); }));
+  server.tool('terminal_command_submit', 'Submit a command through the existing authorized runtime; no local shell is exposed.', { sessionId: z.string().min(1), command: z.string().min(1).max(32768), requestId: z.string().uuid() }, (args, extra) => invoke(extra, async (p) => {
+    owned(p, args.sessionId);
+    const requestKey = `${p.tenantId}:${p.subject}:${args.sessionId}:${args.requestId}`;
+    if (requests.has(requestKey)) throw Object.assign(new Error('DUPLICATE_EXECUTION_REQUEST'), { code: 'DUPLICATE_EXECUTION_REQUEST' });
+    const grant = await requireGrant(p, 'terminal.execution.submit', args);
+    requests.add(requestKey);
+    return runtime.submit(p, { ...args, grantId: grant.grantId });
+  }));
   server.tool('terminal_output_read', 'Read bounded output by a provider-owned cursor.', { sessionId: z.string().min(1), cursor: z.number().int().min(0), maxBytes: z.number().int().min(1).max(65536).default(16384) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.read(p, args); }));
-  server.tool('terminal_session_cancel', 'Request cancellation through the canonical execution runtime.', { sessionId: z.string().min(1), reason: z.string().min(1).max(512) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.cancel(p, args); }));
-  server.tool('terminal_session_terminate', 'Request session termination through the canonical execution runtime.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); const result = await runtime.terminate(p, args); sessions.delete(args.sessionId); return result; }));
+  server.tool('terminal_session_cancel', 'Request cancellation through the canonical execution runtime.', { sessionId: z.string().min(1), reason: z.string().min(1).max(512) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); const grant = await requireGrant(p, 'terminal.execution.cancel', args); return runtime.cancel(p, { ...args, grantId: grant.grantId }); }));
+  server.tool('terminal_session_terminate', 'Request session termination through the canonical execution runtime.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); await requireGrant(p, 'terminal.session.terminate', args); const result = await runtime.terminate(p, args); sessions.delete(args.sessionId); return result; }));
   server.tool('terminal_evidence_get', 'Retrieve evidence references from the canonical runtime/receipt boundary.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.evidence(p, args); }));
   return server;
 }
 
-export function createHttpService({ verifyToken = createTokenVerifier({ issuer: process.env.ZITADEL_ISSUER, audience: process.env.ZITADEL_AUDIENCE, jwksUrl: process.env.ZITADEL_JWKS_URL }), runtime = new RuntimeClient({ baseUrl: process.env.LEEWAY_RUNTIME_BASE_URL, serviceToken: process.env.LEEWAY_RUNTIME_SERVICE_TOKEN }) } = {}) {
+export function createHttpService({ verifyToken = createTokenVerifier({ issuer: process.env.ZITADEL_ISSUER, audience: process.env.ZITADEL_AUDIENCE, jwksUrl: process.env.ZITADEL_JWKS_URL }), authorizeOperation, runtime = new RuntimeClient() } = {}) {
   const transports = new Map(); const sessions = new Map();
   const http = createServer(async (req, res) => {
     if (req.url !== '/mcp' || !['GET', 'POST', 'DELETE'].includes(req.method)) { res.writeHead(404).end(); return; }
@@ -61,7 +80,7 @@ export function createHttpService({ verifyToken = createTokenVerifier({ issuer: 
       const sessionId = randomUUID();
       transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => sessionId, onsessioninitialized: (value) => transports.set(value, transport) });
       transport.onclose = () => { const sid = transport.sessionId; if (sid) transports.delete(sid); };
-      const mcp = createTerminalServer({ verifyToken, runtime, sessions });
+      const mcp = createTerminalServer({ verifyToken, authorizeOperation, runtime, sessions });
       await mcp.connect(transport);
       await transport.handleRequest(req, res, message);
       return;

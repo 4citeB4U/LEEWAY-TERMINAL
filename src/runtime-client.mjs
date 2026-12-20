@@ -1,31 +1,31 @@
 /* LEEWAY HEADER — DO NOT REMOVE
 REGION: LEEWAY.TERMINAL.RUNTIME.ADAPTER
 TAG: LEEWAY.TERMINAL.RUNTIME.DELEGATION.V1
-5WH: WHAT = Delegate Terminal operations to the canonical Runtime Fabric boundary. WHY = Avoid implementing an alternate executor. WHO = Terminal service. WHERE = src/runtime-client.mjs. WHEN = 2026-12-20. HOW = Fail-closed HTTP adapter with bearer forwarding and bounded requests. LICENSE = MIT (pending owner confirmation).
+WHAT: Delegate lifecycle operations to an owner-provided Runtime authority binding.
+WHY: Avoid a parallel or guessed execution API.
+WHO: Terminal service.
+WHERE: src/runtime-client.mjs.
+WHEN: 2026-12-20.
+HOW: Require an injected contract adapter; otherwise deny every operation.
+AUTHORITY: Runtime Fabric owns execution and publishes its own binding.
 */
-export class RuntimeUnavailable extends Error { constructor() { super('RUNTIME_BINDING_UNAVAILABLE'); this.code = 'RUNTIME_BINDING_UNAVAILABLE'; } }
+export class RuntimeUnavailable extends Error {
+  constructor() { super('RUNTIME_BINDING_UNAVAILABLE'); this.code = 'RUNTIME_BINDING_UNAVAILABLE'; }
+}
+
+const OPERATIONS = new Set(['discover', 'create', 'submit', 'read', 'cancel', 'terminate', 'evidence']);
 
 export class RuntimeClient {
-  constructor({ baseUrl, serviceToken, fetchImpl = fetch, timeoutMs = 5000 } = {}) {
-    this.baseUrl = baseUrl?.replace(/\/$/, ''); this.serviceToken = serviceToken; this.fetch = fetchImpl; this.timeoutMs = timeoutMs;
+  constructor({ delegate } = {}) { this.delegate = delegate; }
+  request(operation, principal, input = {}) {
+    if (!OPERATIONS.has(operation) || typeof this.delegate !== 'function') return Promise.reject(new RuntimeUnavailable());
+    return Promise.resolve().then(() => this.delegate({ operation, principal, input }));
   }
-  async request(path, body, principal) {
-    if (!this.baseUrl || !this.serviceToken) throw new RuntimeUnavailable();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.fetch(`${this.baseUrl}${path}`, { method: 'POST', signal: controller.signal,
-        headers: { authorization: `Bearer ${this.serviceToken}`, 'content-type': 'application/json', 'x-leeway-subject': principal.subject, 'x-leeway-tenant': principal.tenantId },
-        body: JSON.stringify(body) });
-      if (!response.ok) throw Object.assign(new Error(`RUNTIME_REJECTED_${response.status}`), { code: 'RUNTIME_REJECTED' });
-      return await response.json();
-    } finally { clearTimeout(timer); }
-  }
-  discover(principal) { return this.request('/terminal/capabilities', {}, principal); }
-  create(principal, input) { return this.request('/terminal/sessions', input, principal); }
-  submit(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/commands`, input, principal); }
-  read(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/output`, input, principal); }
-  cancel(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/cancel`, input, principal); }
-  terminate(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/terminate`, input, principal); }
-  evidence(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/evidence`, input, principal); }
+  discover(principal) { return this.request('discover', principal); }
+  create(principal, input) { return this.request('create', principal, input); }
+  submit(principal, input) { return this.request('submit', principal, input); }
+  read(principal, input) { return this.request('read', principal, input); }
+  cancel(principal, input) { return this.request('cancel', principal, input); }
+  terminate(principal, input) { return this.request('terminate', principal, input); }
+  evidence(principal, input) { return this.request('evidence', principal, input); }
 }
