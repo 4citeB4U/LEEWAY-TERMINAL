@@ -13,7 +13,7 @@ export class RuntimeUnavailable extends Error {
   constructor() { super('RUNTIME_BINDING_UNAVAILABLE'); this.code = 'RUNTIME_BINDING_UNAVAILABLE'; }
 }
 
-const OPERATIONS = new Set(['discover', 'create', 'submit', 'read', 'cancel', 'terminate', 'evidence']);
+const OPERATIONS = new Set(['discover', 'create', 'submit', 'status', 'read', 'continue', 'cancel', 'terminate', 'evidence']);
 
 export class DeviceBridgeSessionAdapter {
   constructor({ mcpClient, deviceId } = {}) {
@@ -44,7 +44,12 @@ export class DeviceBridgeSessionAdapter {
   }
   create(_principal, input) { return this.call('device_session_start', { arguments: { executable: input.executable, arguments: input.arguments ?? [], cwd: input.cwd ?? '.', timeoutMs: input.timeoutMs } }); }
   submit(_principal, input) { return this.call('device_session_input', { arguments: { sessionId: input.sessionId, text: input.command, appendNewline: true, closeInput: false } }); }
+  async status(_principal, input) {
+    const value = await this.call('device_session_read', { arguments: { sessionId: input.sessionId, stdoutOffset: 0, stderrOffset: 0, maxBytes: 1 } });
+    return { state: value.state, exitCode: value.exitCode ?? null, signal: value.signal ?? null, startedAt: value.startedAt ?? null, endedAt: value.endedAt ?? null };
+  }
   read(_principal, input) { return this.call('device_session_read', { arguments: { sessionId: input.sessionId, stdoutOffset: input.stdoutOffset ?? 0, stderrOffset: input.stderrOffset ?? 0, maxBytes: input.maxBytes ?? 16384 } }); }
+  continue() { return Promise.reject(Object.assign(new Error('DEVICE_BRIDGE_CONTINUATION_UNSUPPORTED'), { code: 'DEVICE_BRIDGE_CONTINUATION_UNSUPPORTED' })); }
   cancel(_principal, input) { return this.call('device_session_stop', { arguments: { sessionId: input.sessionId } }); }
   terminate(_principal, input) { return this.call('device_session_stop', { arguments: { sessionId: input.sessionId } }); }
   evidence() { return Promise.reject(Object.assign(new Error('DEVICE_BRIDGE_RECEIPT_INTERFACE_UNAVAILABLE'), { code: 'DEVICE_BRIDGE_RECEIPT_INTERFACE_UNAVAILABLE' })); }
@@ -59,7 +64,9 @@ export class RuntimeClient {
   discover(principal) { return this.request('discover', principal); }
   create(principal, input) { return this.request('create', principal, input); }
   submit(principal, input) { return this.request('submit', principal, input); }
+  status(principal, input) { return this.request('status', principal, input); }
   read(principal, input) { return this.request('read', principal, input); }
+  continue(principal, input) { return this.request('continue', principal, input); }
   cancel(principal, input) { return this.request('cancel', principal, input); }
   terminate(principal, input) { return this.request('terminate', principal, input); }
   evidence(principal, input) { return this.request('evidence', principal, input); }
