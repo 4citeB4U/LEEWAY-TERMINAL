@@ -79,4 +79,3 @@ test('Streamable HTTP MCP initializes and returns actual tool discovery', async 
   const payload = await discovered.text();
   for (const name of ['terminal_capabilities', 'terminal_session_create', 'terminal_command_submit', 'terminal_output_read', 'terminal_session_cancel', 'terminal_session_terminate', 'terminal_evidence_get']) assert.match(payload, new RegExp(name));
 });
-
