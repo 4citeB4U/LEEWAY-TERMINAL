@@ -14,3 +14,5 @@ LICENSE = MIT (pending source-owner confirmation).
 -->
 
 Terminal is an agent-agnostic, LLM-agnostic execution interface. It does not own agents, workforce scheduling, identity authority, Supervisor, Runtime Fabric, Formula, Veritas or Receipt Authority. Use canonical upstream interfaces. Keep local and synthetic adapters clearly distinguished from live services. Never infer authorization from connectivity or node availability. Run `npm test` before proposing source changes. Production execution is prohibited unless canonical identity, permission and execution bindings are configured and independently qualified.
+
+Current repair boundary: the only accepted tenant claim is Zitadel `urn:zitadel:iam:user:resourceowner:id`; the token must also carry `terminal.execute`. A Creator claim never substitutes for scope. Mutations require an injected operation grant and owner-provided Runtime binding. The current local grant envelope is not yet a recovered canonical Creator grant contract, and Runtime is unbound, so source fixtures cannot authorize production execution. Do not add endpoint paths or service credential conventions until the Runtime owner publishes them.

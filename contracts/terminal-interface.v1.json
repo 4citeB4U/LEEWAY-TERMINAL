@@ -14,12 +14,28 @@
     "terminal_session_terminate": { "input": { "sessionId": "string" }, "output": { "state": "string" } },
     "terminal_evidence_get": { "input": { "sessionId": "string" }, "output": { "evidenceState": "string", "references": "array" } }
   },
+  "identityContract": {
+    "tokenVerifier": "Configured Zitadel issuer, audience and JWKS signature validation; expiry is enforced by jose.",
+    "tenantClaim": "urn:zitadel:iam:user:resourceowner:id (requires the urn:zitadel:iam:user:resourceowner scope)",
+    "executionScope": "terminal.execute is always required; no token claim bypasses it.",
+    "creatorGrant": "A separate injected operation-grant authority is required for mutations. The local decision envelope is not a canonical LeeWay grant contract and cannot enable production until its owning authority is identified and bound.",
+    "revocation": "Grant authority is consulted for each mutating operation. Token revocation freshness and read-operation grant rules remain unresolved."
+  },
+  "runtimeBinding": {
+    "state": "UNBOUND",
+    "transport": "No Runtime endpoint, service token, or HTTP route is defined by this candidate.",
+    "adapter": "Owner-injected Runtime authority callback only; absent callback fails closed.",
+    "unresolved": ["Canonical Runtime Fabric operation schemas", "Supervisor and Resource Governor admission contract", "Separate stdout/stderr and continuation/recovery operations"]
+  },
   "invariants": [
     "Connectivity never implies command authorization.",
     "All execution is delegated to a configured canonical Runtime Fabric adapter.",
     "Unavailable identity or execution bindings fail closed.",
     "Tenant and principal identity come only from a validated signed access token.",
     "Terminal stores session correlation and output cursors, not canonical receipts.",
-    "No unrestricted shell or provider-specific model assumptions are exposed."
+    "No unrestricted shell or provider-specific model assumptions are exposed.",
+    "A creator claim cannot replace the required execution scope.",
+    "Tenant identity is accepted only from the Zitadel resource-owner claim.",
+    "No execution occurs without a separate operation grant and owner-supplied Runtime binding."
   ]
 }
