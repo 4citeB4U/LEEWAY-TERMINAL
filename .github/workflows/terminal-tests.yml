@@ -45,3 +45,13 @@ jobs:
         run: npm test
       - name: Check dependency advisories
         run: npm audit --audit-level=high
+      - name: Parse staging PowerShell
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/Initialize-TerminalStaging.ps1').Path, [ref] $tokens, [ref] $parseErrors)
+          if ($parseErrors.Count) {
+            $parseErrors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
