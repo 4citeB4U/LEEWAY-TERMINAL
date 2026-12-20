@@ -55,3 +55,21 @@ jobs:
             $parseErrors | ForEach-Object { Write-Error $_.Message }
             exit 1
           }
+      - name: Verify isolated Railway CLI and blocked summary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'leeway-railway-cli'
+          npm.cmd install --prefix $root --no-save --no-package-lock --no-audit --no-fund '@railway/cli@5.91.2'
+          if ($LASTEXITCODE -ne 0) { throw 'CLI_INSTALL_FAILED' }
+          $bin = Join-Path $root 'node_modules/.bin'
+          & (Join-Path $bin 'railway.cmd') --version
+          if ($LASTEXITCODE -ne 0) { throw 'CLI_VERSION_FAILED' }
+          $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+          $env:ZITADEL_ISSUER = ''
+          $env:LEEWAY_TERMINAL_ZITADEL_PROJECT_ID = ''
+          $result = & ./scripts/Initialize-TerminalStaging.ps1 6>&1 | Out-String
+          if ($result -notmatch '===== LEEWAY COPY-BACK =====' -or $result -notmatch 'IDENTITY_CONFIGURATION_MISSING=') {
+            throw 'BLOCKED_SUMMARY_NOT_FOUND'
+          }

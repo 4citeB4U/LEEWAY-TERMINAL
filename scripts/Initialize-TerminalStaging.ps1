@@ -18,6 +18,23 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $project = '836ef3f8-4811-43af-b7c1-da0db376516a'
 $repo = '4citeB4U/LEEWAY-TERMINAL'
+$originalPath = $env:PATH
+$report = [ordered]@{
+    SOURCE_TESTS = 'NOT_EXECUTED'
+    RAILWAY_CLI = 'NOT_AVAILABLE'
+    HOSTED_METADATA = 'NOT_EXECUTED'
+    AUTHENTICATED_MCP = 'NOT_EXECUTED'
+    LIVE_EXECUTION = 'NOT_EXECUTED'
+    INDEPENDENT_VERITAS = 'NOT_EXECUTED'
+    PRODUCTION = 'HOLD'
+    BLOCKER = 'NONE'
+}
+function Set-TerminalReport {
+    param([string] $Entry)
+    if ($Entry -match '^([A-Z_]+)=(.*)$') {
+        $report[$Matches[1]] = $Matches[2]
+    }
+}
 $original = @{}
 foreach ($key in @('CI', 'GH_PROMPT_DISABLED', 'GIT_TERMINAL_PROMPT')) {
     $original[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
@@ -59,9 +76,41 @@ try {
     $env:CI = '1'
     $env:GH_PROMPT_DISABLED = '1'
     $env:GIT_TERMINAL_PROMPT = '0'
-    foreach ($tool in @('gh', 'git', 'node', 'npm', 'railway')) {
-        if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw ('TOOL_MISSING=' + $tool) }
+    $missingTools = @(@('gh', 'git', 'node', 'npm') | Where-Object {
+        -not (Get-Command $_ -ErrorAction SilentlyContinue)
+    })
+    $missingIdentity = @(@('ZITADEL_ISSUER', 'LEEWAY_TERMINAL_ZITADEL_PROJECT_ID') | Where-Object {
+        [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_, 'Process'))
+    })
+    if ($missingTools.Count) { Set-TerminalReport ('MISSING_TOOLS=' + ($missingTools -join ',')) }
+    if ($missingIdentity.Count) { Set-TerminalReport ('MISSING_IDENTITY=' + ($missingIdentity -join ',')) }
+    if ($missingTools.Count) { throw 'BASE_TOOLS_MISSING' }
+
+    # Install only in a LeeWay-owned local cache. No global npm installation.
+    if (-not (Get-Command railway -ErrorAction SilentlyContinue)) {
+        $cliRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'LeeWay/D061/tools/railway-5.91.2'
+        $bin = Join-Path $cliRoot 'node_modules/.bin'
+        $localCli = if ($IsWindows) { Join-Path $bin 'railway.cmd' } else { Join-Path $bin 'railway' }
+        if (-not (Test-Path -LiteralPath $localCli -PathType Leaf)) {
+            $null = New-Item -ItemType Directory -Path $cliRoot -Force
+            try {
+                $null = Invoke-TerminalTool -Executable npm -Arguments @(
+                    'install','--prefix',$cliRoot,'--no-save','--no-package-lock',
+                    '--no-audit','--no-fund','@railway/cli@5.91.2'
+                ) -Step 'RAILWAY_CLI_INSTALL'
+            } catch {
+                Set-TerminalReport 'RAILWAY_CLI=INSTALL_FAILED'
+                throw
+            }
+        }
+        if (-not (Test-Path -LiteralPath $localCli -PathType Leaf)) { throw 'RAILWAY_CLI_BINARY_MISSING' }
+        $env:PATH = $bin + [IO.Path]::PathSeparator + $originalPath
+        Set-TerminalReport 'RAILWAY_CLI=LOCAL_CACHE'
+    } else {
+        Set-TerminalReport 'RAILWAY_CLI=AVAILABLE'
     }
+    $null = Invoke-TerminalTool -Executable railway -Arguments @('--version') -Step 'RAILWAY_CLI_VERSION'
+    if ($missingIdentity.Count) { throw ('IDENTITY_CONFIGURATION_MISSING=' + ($missingIdentity -join ',')) }
     $required = @('ZITADEL_ISSUER', 'LEEWAY_TERMINAL_ZITADEL_PROJECT_ID')
     $missing = @($required | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_, 'Process')) })
     if ($missing.Count) { throw ('IDENTITY_CONFIGURATION_MISSING=' + ($missing -join ',')) }
@@ -93,7 +142,7 @@ try {
         $null = Invoke-TerminalTool -Executable npm -Arguments @('ci','--no-audit','--no-fund') -Step 'NPM_CI'
         $null = Invoke-TerminalTool -Executable npm -Arguments @('test') -Step 'TESTS'
         $null = Invoke-TerminalTool -Executable npm -Arguments @('audit','--omit=dev','--audit-level=high') -Step 'AUDIT'
-        Write-Host 'SOURCE_TESTS=PASS'
+        Set-TerminalReport 'SOURCE_TESTS=PASS'
 
         $stateDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'LeeWay/D061'
         $null = New-Item -ItemType Directory -Path $stateDir -Force
@@ -113,8 +162,8 @@ try {
             $record.stage = $Stage
             [IO.File]::WriteAllText($journal, ($record | ConvertTo-Json), [Text.Encoding]::UTF8)
         }
-        Write-Host ('STAGING_JOURNAL=' + $journal)
-        Write-Host ('STAGING_ENVIRONMENT=' + $environment)
+        Set-TerminalReport ('STAGING_JOURNAL=' + $journal)
+        Set-TerminalReport ('STAGING_ENVIRONMENT=' + $environment)
         $null = Invoke-TerminalTool -Executable railway -Arguments @('link','--project',$project,'--environment','production','--json') -Step 'LINK_PROJECT'
         Save-StagingStage 'ENVIRONMENT_CREATE_REQUESTED'
         $null = Invoke-TerminalTool -Executable railway -Arguments @('environment','new',$environment,'--yes','--json') -Step 'CREATE_STAGING_ENVIRONMENT'
@@ -141,7 +190,7 @@ try {
         Save-StagingStage 'CONFIGURED'
         $null = Invoke-TerminalTool -Executable railway -Arguments @('up','--project',$project,'--environment',$environment,'--service',$service,'--detach') -Step 'DEPLOY_STAGING'
         Save-StagingStage 'DEPLOY_QUEUED'
-        Write-Host ('STAGING_RESOURCE=' + $resource)
+        Set-TerminalReport ('STAGING_RESOURCE=' + $resource)
 
         $metadataUrl = $resource.Replace('/mcp', '/.well-known/oauth-protected-resource/mcp')
         $ready = $false
@@ -157,14 +206,14 @@ try {
         }
         if (-not $ready) { throw 'HOSTED_METADATA_NOT_READY' }
         Save-StagingStage 'METADATA_VERIFIED'
-        Write-Host 'HOSTED_METADATA=PASS'
+        Set-TerminalReport 'HOSTED_METADATA=PASS'
         $challenge = Invoke-WebRequest -Uri $resource -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 15 -MaximumRedirection 0 -SkipHttpErrorCheck
         if ([int] $challenge.StatusCode -ne 401 -or -not $challenge.Headers['WWW-Authenticate']) { throw 'OAUTH_CHALLENGE_FAILED' }
-        Write-Host 'OAUTH_CHALLENGE=PASS'
+        Set-TerminalReport 'OAUTH_CHALLENGE=PASS'
         if ([string]::IsNullOrWhiteSpace($env:LEEWAY_TERMINAL_ACCESS_TOKEN)) {
-            Write-Host 'AUTHENTICATED_MCP=NOT_EXECUTED'
-            Write-Host 'LIVE_EXECUTION=NOT_EXECUTED'
-            Write-Host 'BLOCKER=TERMINAL_ACCESS_TOKEN_NOT_AVAILABLE_IN_PROCESS'
+            Set-TerminalReport 'AUTHENTICATED_MCP=NOT_EXECUTED'
+            Set-TerminalReport 'LIVE_EXECUTION=NOT_EXECUTED'
+            Set-TerminalReport 'BLOCKER=TERMINAL_ACCESS_TOKEN_NOT_AVAILABLE_IN_PROCESS'
         } else {
             $connection = @{ Url = $resource; Headers = @{
                 Authorization = 'Bearer ' + $env:LEEWAY_TERMINAL_ACCESS_TOKEN
@@ -181,27 +230,35 @@ try {
             $cap = Send-TerminalRpc $connection 'tools/call' @{ name = 'terminal_capabilities'; arguments = @{} } 3
             if ($cap.isError) { throw 'TERMINAL_CAPABILITIES_DENIED' }
             $state = ($cap.content | Where-Object type -eq 'text' | Select-Object -First 1).text | ConvertFrom-Json
-            Write-Host 'AUTHENTICATED_MCP=PASS'
-            Write-Host ('EXECUTION_STATE=' + $state.executionState)
+            Set-TerminalReport 'AUTHENTICATED_MCP=PASS'
+            Set-TerminalReport ('EXECUTION_STATE=' + $state.executionState)
             if ($state.executionState -eq 'AVAILABLE') {
                 try {
                     $result = Send-TerminalRpc $connection 'tools/call' @{
                         name = 'terminal_command_submit'
                         arguments = @{ command = 'node --version'; requestId = [Guid]::NewGuid().ToString() }
                     } 4
-                    if ($result.isError) { Write-Host 'LIVE_EXECUTION=DENIED_OR_FAILED' }
-                    else { Write-Host 'LIVE_REQUEST=RETURNED'; Write-Host 'LIVE_EXECUTION=UNVERIFIED_REQUIRES_RECEIPT' }
+                    if ($result.isError) { Set-TerminalReport 'LIVE_EXECUTION=DENIED_OR_FAILED' }
+                    else { Set-TerminalReport 'LIVE_REQUEST=RETURNED'; Set-TerminalReport 'LIVE_EXECUTION=UNVERIFIED_REQUIRES_RECEIPT' }
                 } catch {
-                    Write-Host 'LIVE_EXECUTION=UNKNOWN_DO_NOT_RETRY'
+                    Set-TerminalReport 'LIVE_EXECUTION=UNKNOWN_DO_NOT_RETRY'
                 }
-            } else { Write-Host 'LIVE_EXECUTION=NOT_EXECUTED'; Write-Host 'BLOCKER=CANONICAL_RUNTIME_BINDING_UNAVAILABLE' }
+            } else { Set-TerminalReport 'LIVE_EXECUTION=NOT_EXECUTED'; Set-TerminalReport 'BLOCKER=CANONICAL_RUNTIME_BINDING_UNAVAILABLE' }
         }
-        Write-Host 'INDEPENDENT_VERITAS=NOT_EXECUTED'
-        Write-Host 'PRODUCTION=HOLD'
+        Set-TerminalReport 'INDEPENDENT_VERITAS=NOT_EXECUTED'
+        Set-TerminalReport 'PRODUCTION=HOLD'
     } finally { Pop-Location }
 } catch {
-    Write-Host ('BLOCKER=' + $_.Exception.Message)
-    Write-Host 'PRODUCTION=HOLD'
+    Set-TerminalReport ('BLOCKER=' + $_.Exception.Message)
+    Set-TerminalReport 'PRODUCTION=HOLD'
 } finally {
+    $env:PATH = $originalPath
     foreach ($key in $original.Keys) { [Environment]::SetEnvironmentVariable($key, $original[$key], 'Process') }
 }
+
+# Print only the copy-back summary, including on a blocked run.
+Write-Host '===== LEEWAY COPY-BACK ====='
+foreach ($key in $report.Keys) {
+    Write-Host ($key + '=' + $report[$key])
+}
+Write-Host '===== END LEEWAY COPY-BACK ====='
