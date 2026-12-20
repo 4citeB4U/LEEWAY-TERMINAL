@@ -9,13 +9,23 @@ export class AuthorizationError extends Error {
   constructor(code = 'UNAUTHORIZED') { super(code); this.code = code; }
 }
 
-export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope } = {}) {
-  if (!issuer || !audience || !jwksUrl) return async () => { throw new AuthorizationError('IDENTITY_BINDING_UNAVAILABLE'); };
-  const jwks = createRemoteJWKSet(new URL(jwksUrl));
+export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope, allowInsecureLoopback = false } = {}) {
+  const unavailable = async () => { throw new AuthorizationError('IDENTITY_BINDING_UNAVAILABLE'); };
+  if (!issuer || !audience || !jwksUrl) return unavailable;
+  let jwks;
+  try {
+    const authority = new URL(issuer);
+    const keys = new URL(jwksUrl);
+    const secure = url => url.protocol === 'https:' ||
+      (allowInsecureLoopback && url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
+    if (!secure(authority) || !secure(keys) || authority.username || authority.password ||
+        keys.username || keys.password || !String(audience).trim()) return unavailable;
+    jwks = createRemoteJWKSet(keys);
+  } catch { return unavailable; }
   return async (authorization) => {
     if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) throw new AuthorizationError();
     let payload;
-    try { ({ payload } = await jwtVerify(authorization.slice(7), jwks, { issuer, audience, algorithms: ['RS256', 'ES256'] })); }
+    try { ({ payload } = await jwtVerify(authorization.slice(7), jwks, { issuer, audience, algorithms: ['RS256', 'ES256'], requiredClaims: ['exp', 'sub'] })); }
     catch { throw new AuthorizationError('INVALID_ACCESS_TOKEN'); }
     const tenantId = payload['urn:zitadel:iam:org:id'] ?? payload.org_id ?? payload.tenant_id;
     const scopes = new Set([...(Array.isArray(payload.scope) ? payload.scope : String(payload.scope ?? '').split(' ')), ...(Array.isArray(payload.roles) ? payload.roles : [])]);
