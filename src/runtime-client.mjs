@@ -15,6 +15,41 @@ export class RuntimeUnavailable extends Error {
 
 const OPERATIONS = new Set(['discover', 'create', 'submit', 'read', 'cancel', 'terminate', 'evidence']);
 
+export class DeviceBridgeSessionAdapter {
+  constructor({ mcpClient, deviceId } = {}) {
+    if (!mcpClient || typeof mcpClient.callTool !== 'function' || typeof deviceId !== 'string' || !deviceId) throw new RuntimeUnavailable();
+    this.mcpClient = mcpClient;
+    this.deviceId = deviceId;
+  }
+  async call(name, args) {
+    let response;
+    try { response = await this.mcpClient.callTool({ name, arguments: { deviceId: this.deviceId, ...args } }); }
+    catch { throw Object.assign(new Error('DEVICE_BRIDGE_UNAVAILABLE'), { code: 'DEVICE_BRIDGE_UNAVAILABLE' }); }
+    if (response?.isError || !Array.isArray(response?.content)) throw Object.assign(new Error('DEVICE_BRIDGE_DENIED'), { code: 'DEVICE_BRIDGE_DENIED' });
+    const text = response.content.find(item => item.type === 'text')?.text;
+    let envelope;
+    try { envelope = JSON.parse(text); } catch { throw Object.assign(new Error('DEVICE_BRIDGE_INVALID_RESPONSE'), { code: 'DEVICE_BRIDGE_INVALID_RESPONSE' }); }
+    if (envelope?.ok !== true) throw Object.assign(new Error('DEVICE_BRIDGE_DENIED'), { code: 'DEVICE_BRIDGE_DENIED' });
+    return envelope.result;
+  }
+  async discover() {
+    let response;
+    try { response = await this.mcpClient.callTool({ name: 'bridge_capabilities', arguments: { deviceId: this.deviceId } }); }
+    catch { throw Object.assign(new Error('DEVICE_BRIDGE_UNAVAILABLE'), { code: 'DEVICE_BRIDGE_UNAVAILABLE' }); }
+    const text = response?.content?.find(item => item.type === 'text')?.text;
+    let result;
+    try { result = JSON.parse(text); } catch { throw Object.assign(new Error('DEVICE_BRIDGE_INVALID_RESPONSE'), { code: 'DEVICE_BRIDGE_INVALID_RESPONSE' }); }
+    if (response.isError || !result || typeof result !== 'object' || !Array.isArray(result.capabilities)) throw Object.assign(new Error('DEVICE_BRIDGE_DENIED'), { code: 'DEVICE_BRIDGE_DENIED' });
+    return { ...result, executionAdmission: result.executionAdmission ?? 'NOT_CONFERRED_BY_DISCOVERY' };
+  }
+  create(_principal, input) { return this.call('device_session_start', { arguments: { executable: input.executable, arguments: input.arguments ?? [], cwd: input.cwd ?? '.', timeoutMs: input.timeoutMs } }); }
+  submit(_principal, input) { return this.call('device_session_input', { arguments: { sessionId: input.sessionId, text: input.command, appendNewline: true, closeInput: false } }); }
+  read(_principal, input) { return this.call('device_session_read', { arguments: { sessionId: input.sessionId, stdoutOffset: input.stdoutOffset ?? 0, stderrOffset: input.stderrOffset ?? 0, maxBytes: input.maxBytes ?? 16384 } }); }
+  cancel(_principal, input) { return this.call('device_session_stop', { arguments: { sessionId: input.sessionId } }); }
+  terminate(_principal, input) { return this.call('device_session_stop', { arguments: { sessionId: input.sessionId } }); }
+  evidence() { return Promise.reject(Object.assign(new Error('DEVICE_BRIDGE_RECEIPT_INTERFACE_UNAVAILABLE'), { code: 'DEVICE_BRIDGE_RECEIPT_INTERFACE_UNAVAILABLE' })); }
+}
+
 export class RuntimeClient {
   constructor({ delegate } = {}) { this.delegate = delegate; }
   request(operation, principal, input = {}) {

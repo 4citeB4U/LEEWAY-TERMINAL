@@ -6,7 +6,7 @@ TAG: LEEWAY.TERMINAL.BOUNDARY.TESTS.V1
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTokenVerifier, principalFromVerifiedPayload } from '../src/auth.mjs';
-import { RuntimeClient } from '../src/runtime-client.mjs';
+import { DeviceBridgeSessionAdapter, RuntimeClient } from '../src/runtime-client.mjs';
 import { createTerminalServer } from '../src/server.mjs';
 import { createHttpService } from '../src/server.mjs';
 
@@ -35,18 +35,43 @@ test('runtime adapter delegates only through explicitly injected owner binding',
   assert.equal(seen.input.command, 'echo fixture');
 });
 
+test('Device Bridge adapter maps to the published device session MCP tools with split output', async () => {
+  const calls = [];
+  const mcpClient = { callTool: async request => {
+    calls.push(request);
+    const result = request.name === 'bridge_capabilities'
+      ? { deviceId: 'owner-scoped-fixture-device', capabilities: ['device.session.start', 'device.session.read', 'device.session.input', 'device.session.stop'], identityVerified: true, executionAdmission: 'NOT_CONFERRED_BY_DISCOVERY' }
+      : request.name === 'device_session_start' ? { sessionId: 'fixture-session' }
+        : request.name === 'device_session_read' ? { state: 'RUNNING', stdout: { text: 'out' }, stderr: { text: 'err' } }
+          : { state: 'ACCEPTED' };
+    return { content: [{ type: 'text', text: JSON.stringify(request.name === 'bridge_capabilities' ? result : { ok: true, result }) }] };
+  } };
+  const bridge = new DeviceBridgeSessionAdapter({ mcpClient, deviceId: 'owner-scoped-fixture-device' });
+  const discovered = await bridge.discover();
+  assert.equal(discovered.executionAdmission, 'NOT_CONFERRED_BY_DISCOVERY');
+  await bridge.create({}, { executable: 'node', arguments: ['-e', 'fixture'], cwd: '.', timeoutMs: 30000 });
+  await bridge.submit({}, { sessionId: 'fixture-session', command: 'fixture input' });
+  const output = await bridge.read({}, { sessionId: 'fixture-session', stdoutOffset: 0, stderrOffset: 0, maxBytes: 1024 });
+  await bridge.cancel({}, { sessionId: 'fixture-session' });
+  assert.equal(output.stdout.text, 'out');
+  assert.equal(output.stderr.text, 'err');
+  assert.deepEqual(calls.map(x => x.name), ['bridge_capabilities', 'device_session_start', 'device_session_input', 'device_session_read', 'device_session_stop']);
+  assert.equal(calls[1].arguments.arguments.arguments[0], '-e');
+  await assert.rejects(bridge.evidence({}, { sessionId: 'fixture-session' }), /DEVICE_BRIDGE_RECEIPT_INTERFACE_UNAVAILABLE/);
+});
+
 test('Creator authorization cannot be inferred from token claims and expired grants are denied', async () => {
   const now = Date.now();
   const principal = { subject: 'u1', tenantId: 't1', creator: true };
   const runtime = { create: async () => ({ sessionId: 'must-not-run' }) };
   const server = createTerminalServer({ verifyToken: async () => principal, runtime });
   const create = server._registeredTools.terminal_session_create;
-  const denied = await create.handler({ workId: 'w', capability: 'test', timeoutMs: 1000 }, { requestInfo: { headers: {} } });
+  const denied = await create.handler({ workId: 'w', executable: 'node', arguments: [], cwd: '.', timeoutMs: 1000 }, { requestInfo: { headers: {} } });
   assert.equal(denied.isError, true);
   assert.match(denied.content[0].text, /CREATOR_GRANT_AUTHORITY_UNAVAILABLE/);
 
   const expired = createTerminalServer({ verifyToken: async () => principal, runtime, authorizeOperation: async ({ principal: p, operation }) => ({ state: 'AUTHORIZED', principal: p.subject, tenantId: p.tenantId, operation, grantId: 'grant-fixture', expiresAt: new Date(now - 1000).toISOString() }) })._registeredTools.terminal_session_create;
-  const expiredResult = await expired.handler({ workId: 'w', capability: 'test', timeoutMs: 1000 }, { requestInfo: { headers: {} } });
+  const expiredResult = await expired.handler({ workId: 'w', executable: 'node', arguments: [], cwd: '.', timeoutMs: 1000 }, { requestInfo: { headers: {} } });
   assert.equal(expiredResult.isError, true);
   assert.match(expiredResult.content[0].text, /CREATOR_GRANT_DENIED/);
 });
@@ -74,7 +99,7 @@ test('session ownership is tenant and subject scoped before delegated read', asy
   const create = server._registeredTools.terminal_session_create;
   const read = server._registeredTools.terminal_output_read;
   const extra = { requestInfo: { headers: {} } };
-  await create.handler({ workId: 'w', capability: 'c', timeoutMs: 1000 }, extra);
+  await create.handler({ workId: 'w', executable: 'node', arguments: [], cwd: '.', timeoutMs: 1000 }, extra);
   principal = { subject: 'other', tenantId: 'tenant-a' };
   const denied = await read.handler({ sessionId: 'sid', cursor: 0, maxBytes: 10 }, extra);
   assert.equal(denied.isError, true);
@@ -91,7 +116,7 @@ test('execution requests are duplicate-protected per tenant, principal and sessi
   const authorizeOperation = async ({ principal: p, operation }) => ({ state: 'AUTHORIZED', principal: p.subject, tenantId: p.tenantId, operation, grantId: 'fixture-grant', expiresAt: new Date(Date.now() + 60_000).toISOString() });
   const server = createTerminalServer({ verifyToken: async () => principal, authorizeOperation, runtime });
   const extra = { requestInfo: { headers: {} } };
-  await server._registeredTools.terminal_session_create.handler({ workId: 'w', capability: 'c', timeoutMs: 1000 }, extra);
+  await server._registeredTools.terminal_session_create.handler({ workId: 'w', executable: 'node', arguments: [], cwd: '.', timeoutMs: 1000 }, extra);
   const args = { sessionId: 'sid', command: 'fixture', requestId: 'a9d4f7ce-f156-4a7e-945e-65d29daa314a' };
   const submit = server._registeredTools.terminal_command_submit;
   assert.equal((await submit.handler(args, extra)).isError, undefined);

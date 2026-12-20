@@ -7,9 +7,9 @@
   "authority": "LEEWAY-TERMINAL; execution and identity remain owned by their canonical services",
   "tools": {
     "terminal_capabilities": { "input": {}, "output": { "identityState": "string", "executionState": "string", "tools": "array" } },
-    "terminal_session_create": { "input": { "workId": "string", "capability": "string", "timeoutMs": "integer" }, "output": { "sessionId": "string", "state": "string" } },
+    "terminal_session_create": { "input": { "workId": "string", "executable": "node|npm|git|powershell", "arguments": "string[]", "cwd": "string", "timeoutMs": "integer" }, "output": { "sessionId": "string", "state": "string" } },
     "terminal_command_submit": { "input": { "sessionId": "string", "command": "string", "requestId": "string" }, "output": { "executionId": "string", "state": "string" } },
-    "terminal_output_read": { "input": { "sessionId": "string", "cursor": "integer", "maxBytes": "integer" }, "output": { "text": "string", "nextCursor": "integer", "state": "string" } },
+    "terminal_output_read": { "input": { "sessionId": "string", "stdoutOffset": "integer", "stderrOffset": "integer", "maxBytes": "integer" }, "output": { "stdout": "stream page", "stderr": "stream page", "state": "string" } },
     "terminal_session_cancel": { "input": { "sessionId": "string", "reason": "string" }, "output": { "state": "string" } },
     "terminal_session_terminate": { "input": { "sessionId": "string" }, "output": { "state": "string" } },
     "terminal_evidence_get": { "input": { "sessionId": "string" }, "output": { "evidenceState": "string", "references": "array" } }
@@ -26,6 +26,14 @@
     "transport": "No Runtime endpoint, service token, or HTTP route is defined by this candidate.",
     "adapter": "Owner-injected Runtime authority callback only; absent callback fails closed.",
     "unresolved": ["Canonical Runtime Fabric operation schemas", "Supervisor and Resource Governor admission contract", "Separate stdout/stderr and continuation/recovery operations"]
+  },
+  "deviceBridgeBinding": {
+    "source": "4citeB4U/LEEWAY-DEVICE-BRIDGE main @ 483c3d1a4b64cabcc67d8f1bc60fd15315eabd11",
+    "publishedTools": ["bridge_capabilities", "device_session_start", "device_session_read", "device_session_input", "device_session_stop"],
+    "adapter": "DeviceBridgeSessionAdapter calls the existing authenticated MCP client; it creates no endpoint or credential.",
+    "scope": "Optional device-scoped session adapter; discovery never grants execution.",
+    "state": "SOURCE_SCHEMA_CONFIRMED; FIXTURE_ADAPTER_TESTED; LIVE_BINDING_NOT_CONFIGURED",
+    "limits": ["Device Bridge process sessions are in-memory and do not establish distributed recovery or continuation.", "Device Bridge has no matching Terminal receipt/evidence retrieval tool in the reviewed interface."]
   },
   "invariants": [
     "Connectivity never implies command authorization.",

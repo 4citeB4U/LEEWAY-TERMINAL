@@ -45,11 +45,11 @@ export function createTerminalServer({ verifyToken, authorizeOperation, runtime,
     try { capabilities = await runtime.discover(p); runtimeState = 'AVAILABLE'; } catch { /* fail closed; discovery remains available */ }
     return { identityState: 'TOKEN_REQUIRED_PER_REQUEST', executionState: runtimeState, capabilities };
   }));
-  server.tool('terminal_session_create', 'Create a tenant and principal scoped delegated execution session.', { workId: z.string().min(1).max(128), capability: z.string().min(1).max(128), timeoutMs: z.number().int().min(100).max(900000).default(120000) }, (args, extra) => invoke(extra, async (p) => {
+  server.tool('terminal_session_create', 'Create a tenant and principal scoped delegated execution session.', { workId: z.string().min(1).max(128), executable: z.enum(['node', 'npm', 'git', 'powershell']), arguments: z.array(z.string().max(2048)).max(64).default([]), cwd: z.string().min(1).max(1024).default('.'), timeoutMs: z.number().int().min(1000).max(1800000).default(300000) }, (args, extra) => invoke(extra, async (p) => {
     const grant = await requireGrant(p, 'terminal.session.create', args);
     const created = await runtime.create(p, { ...args, grantId: grant.grantId });
     if (!created?.sessionId) throw Object.assign(new Error('RUNTIME_SESSION_ID_MISSING'), { code: 'INVALID_RUNTIME_RESPONSE' });
-    sessions.set(created.sessionId, { tenantId: p.tenantId, subject: p.subject, createdAt: new Date().toISOString() });
+    sessions.set(created.sessionId, { tenantId: p.tenantId, subject: p.subject, workId: args.workId, createdAt: new Date().toISOString() });
     return created;
   }));
   server.tool('terminal_command_submit', 'Submit a command through the existing authorized runtime; no local shell is exposed.', { sessionId: z.string().min(1), command: z.string().min(1).max(32768), requestId: z.string().uuid() }, (args, extra) => invoke(extra, async (p) => {
