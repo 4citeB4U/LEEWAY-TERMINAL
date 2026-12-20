@@ -34,22 +34,17 @@ export function createTerminalServer({ verifyToken, runtime, sessions = new Map(
     try { capabilities = await runtime.discover(p); runtimeState = 'AVAILABLE'; } catch { /* fail closed; discovery remains available */ }
     return { identityState: 'TOKEN_REQUIRED_PER_REQUEST', executionState: runtimeState, capabilities };
   }));
-  server.tool('terminal_session_create', 'Create a tenant and principal scoped delegated execution session.', { workId: z.string().min(1).max(128), capability: z.string().min(1).max(128), timeoutMs: z.number().int().min(100).max(900000).default(120000) }, (args, extra) => invoke(extra, async (p) => {
-    const created = await runtime.create(p, args);
-    if (!created?.sessionId) throw Object.assign(new Error('RUNTIME_SESSION_ID_MISSING'), { code: 'INVALID_RUNTIME_RESPONSE' });
-    sessions.set(created.sessionId, { tenantId: p.tenantId, subject: p.subject, createdAt: new Date().toISOString() });
-    return created;
-  }));
-  server.tool('terminal_command_submit', 'Submit a command through the existing authorized runtime; no local shell is exposed.', { sessionId: z.string().min(1), command: z.string().min(1).max(32768), requestId: z.string().uuid() }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.submit(p, args); }));
-  server.tool('terminal_output_read', 'Read bounded output by a provider-owned cursor.', { sessionId: z.string().min(1), cursor: z.number().int().min(0), maxBytes: z.number().int().min(1).max(65536).default(16384) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.read(p, args); }));
-  server.tool('terminal_session_cancel', 'Request cancellation through the canonical execution runtime.', { sessionId: z.string().min(1), reason: z.string().min(1).max(512) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.cancel(p, args); }));
-  server.tool('terminal_session_terminate', 'Request session termination through the canonical execution runtime.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); const result = await runtime.terminate(p, args); sessions.delete(args.sessionId); return result; }));
-  server.tool('terminal_evidence_get', 'Retrieve evidence references from the canonical runtime/receipt boundary.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => { owned(p, args.sessionId); return runtime.evidence(p, args); }));
+  server.tool('terminal_session_create', 'Create an execution session only when the canonical runtime exposes the approved session operation.', { workId: z.string().min(1).max(128), capability: z.string().min(1).max(128), timeoutMs: z.number().int().min(100).max(900000).default(120000) }, (args, extra) => invoke(extra, async (p) => runtime.create(p, args)));
+  server.tool('terminal_command_submit', 'Submit a command through the canonical Runtime Fabric application-command tool; no local shell is exposed.', { command: z.string().min(1).max(32768), requestId: z.string().min(1).max(128) }, (args, extra) => invoke(extra, async (p) => runtime.submit(p, args)));
+  server.tool('terminal_output_read', 'Read bounded state/output only when the canonical runtime exposes the operation.', { sessionId: z.string().min(1), cursor: z.number().int().min(0), maxBytes: z.number().int().min(1).max(65536).default(16384), requestId: z.string().min(1).max(128) }, (args, extra) => invoke(extra, async (p) => runtime.read(p, args)));
+  server.tool('terminal_session_cancel', 'Request cancellation only through a confirmed canonical lifecycle binding.', { sessionId: z.string().min(1), reason: z.string().min(1).max(512) }, (args, extra) => invoke(extra, async (p) => runtime.cancel(p, args)));
+  server.tool('terminal_session_terminate', 'Request termination only through a confirmed canonical lifecycle binding.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => runtime.terminate(p, args)));
+  server.tool('terminal_evidence_get', 'Retrieve evidence only through a confirmed canonical evidence binding.', { sessionId: z.string().min(1) }, (args, extra) => invoke(extra, async (p) => runtime.evidence(p, args)));
   return server;
 }
 
-export function createHttpService({ verifyToken = createTokenVerifier({ issuer: process.env.ZITADEL_ISSUER, audience: process.env.ZITADEL_AUDIENCE, jwksUrl: process.env.ZITADEL_JWKS_URL }), runtime = new RuntimeClient({ baseUrl: process.env.LEEWAY_RUNTIME_BASE_URL, serviceToken: process.env.LEEWAY_RUNTIME_SERVICE_TOKEN }) } = {}) {
-  const transports = new Map(); const sessions = new Map();
+  export function createHttpService({ verifyToken = createTokenVerifier({ issuer: process.env.ZITADEL_ISSUER, audience: process.env.LEEWAY_RUNTIME_MCP_AUDIENCE, jwksUrl: process.env.ZITADEL_JWKS_URL }), runtime = new RuntimeClient({ endpoint: process.env.LEEWAY_RUNTIME_MCP_ENDPOINT, appId: process.env.LEEWAY_TERMINAL_APPLICATION_ID, commandToolName: process.env.LEEWAY_RUNTIME_COMMAND_TOOL }) } = {}) {
+  const transports = new Map();
   const http = createServer(async (req, res) => {
     if (req.url !== '/mcp' || !['GET', 'POST', 'DELETE'].includes(req.method)) { res.writeHead(404).end(); return; }
     const id = req.headers['mcp-session-id'];
@@ -61,7 +56,7 @@ export function createHttpService({ verifyToken = createTokenVerifier({ issuer: 
       const sessionId = randomUUID();
       transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => sessionId, onsessioninitialized: (value) => transports.set(value, transport) });
       transport.onclose = () => { const sid = transport.sessionId; if (sid) transports.delete(sid); };
-      const mcp = createTerminalServer({ verifyToken, runtime, sessions });
+      const mcp = createTerminalServer({ verifyToken, runtime });
       await mcp.connect(transport);
       await transport.handleRequest(req, res, message);
       return;

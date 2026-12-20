@@ -9,7 +9,7 @@ export class AuthorizationError extends Error {
   constructor(code = 'UNAUTHORIZED') { super(code); this.code = code; }
 }
 
-export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope = 'terminal.execute' }) {
+export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope } = {}) {
   if (!issuer || !audience || !jwksUrl) return async () => { throw new AuthorizationError('IDENTITY_BINDING_UNAVAILABLE'); };
   const jwks = createRemoteJWKSet(new URL(jwksUrl));
   return async (authorization) => {
@@ -20,8 +20,9 @@ export function createTokenVerifier({ issuer, audience, jwksUrl, requiredScope =
     const tenantId = payload['urn:zitadel:iam:org:id'] ?? payload.org_id ?? payload.tenant_id;
     const scopes = new Set([...(Array.isArray(payload.scope) ? payload.scope : String(payload.scope ?? '').split(' ')), ...(Array.isArray(payload.roles) ? payload.roles : [])]);
     if (!payload.sub || !tenantId) throw new AuthorizationError('PRINCIPAL_OR_TENANT_MISSING');
-    if (!scopes.has(requiredScope) && payload.creator !== true) throw new AuthorizationError('EXECUTION_SCOPE_REQUIRED');
-    return Object.freeze({ subject: payload.sub, tenantId: String(tenantId), scopes: [...scopes], creator: payload.creator === true });
+    if (requiredScope && !scopes.has(requiredScope) && payload.creator !== true) throw new AuthorizationError('REQUIRED_SCOPE_MISSING');
+    return Object.freeze({ subject: payload.sub, tenantId: String(tenantId), scopes: [...scopes], creator: payload.creator === true,
+      upstreamToken: authorization.slice(7), audience: payload.aud });
   };
 }
 

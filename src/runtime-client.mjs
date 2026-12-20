@@ -1,31 +1,73 @@
 /* LEEWAY HEADER — DO NOT REMOVE
 REGION: LEEWAY.TERMINAL.RUNTIME.ADAPTER
-TAG: LEEWAY.TERMINAL.RUNTIME.DELEGATION.V1
-5WH: WHAT = Delegate Terminal operations to the canonical Runtime Fabric boundary. WHY = Avoid implementing an alternate executor. WHO = Terminal service. WHERE = src/runtime-client.mjs. WHEN = 2026-12-20. HOW = Fail-closed HTTP adapter with bearer forwarding and bounded requests. LICENSE = MIT (pending owner confirmation).
+TAG: LEEWAY.TERMINAL.RUNTIME.MCP.CLIENT.V1
+5WH: WHAT = Call existing Runtime Fabric MCP using its discovered command tool. WHY = Avoid invented REST paths and preserve runtime authorization. WHO = Terminal MCP boundary. WHERE = src/runtime-client.mjs. WHEN = 2026-12-20. HOW = Initialize MCP, discover tools, submit canonical application-command envelope, validate results, and fail closed. LICENSE = MIT (pending owner confirmation).
 */
-export class RuntimeUnavailable extends Error { constructor() { super('RUNTIME_BINDING_UNAVAILABLE'); this.code = 'RUNTIME_BINDING_UNAVAILABLE'; } }
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+export class RuntimeUnavailable extends Error { constructor(code = 'RUNTIME_BINDING_UNAVAILABLE') { super(code); this.code = code; } }
+const toolNames = Object.freeze({ health: 'health', capabilities: 'capabilities', state: 'state', execute: 'execute', verify: 'verify' });
+const tiers = Object.freeze({ health: 'READ', capabilities: 'READ', state: 'READ', execute: 'OPERATE', verify: 'READ' });
+const requiredScope = Object.freeze({ execute: 'device.bridge.execute' });
 
 export class RuntimeClient {
-  constructor({ baseUrl, serviceToken, fetchImpl = fetch, timeoutMs = 5000 } = {}) {
-    this.baseUrl = baseUrl?.replace(/\/$/, ''); this.serviceToken = serviceToken; this.fetch = fetchImpl; this.timeoutMs = timeoutMs;
+  constructor({ endpoint, appId, fetchImpl = fetch, timeoutMs = 5000, commandToolName, requiredExecuteScope = 'device.bridge.execute' } = {}) {
+    this.endpoint = endpoint; this.appId = appId; this.fetch = fetchImpl;
+    this.timeoutMs = timeoutMs; this.commandToolName = commandToolName; this.requiredExecuteScope = requiredExecuteScope;
   }
-  async request(path, body, principal) {
-    if (!this.baseUrl || !this.serviceToken) throw new RuntimeUnavailable();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.fetch(`${this.baseUrl}${path}`, { method: 'POST', signal: controller.signal,
-        headers: { authorization: `Bearer ${this.serviceToken}`, 'content-type': 'application/json', 'x-leeway-subject': principal.subject, 'x-leeway-tenant': principal.tenantId },
-        body: JSON.stringify(body) });
-      if (!response.ok) throw Object.assign(new Error(`RUNTIME_REJECTED_${response.status}`), { code: 'RUNTIME_REJECTED' });
-      return await response.json();
-    } finally { clearTimeout(timer); }
+  async withClient(token, operation) {
+    if (!this.endpoint || !this.appId || !this.commandToolName) throw new RuntimeUnavailable('RUNTIME_BINDING_UNAVAILABLE');
+    if (typeof token !== 'string' || !token) throw new RuntimeUnavailable('UPSTREAM_ACCESS_TOKEN_REQUIRED');
+    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const headers = new Headers({ authorization: `Bearer ${token}` });
+    const transport = new StreamableHTTPClientTransport(new URL(this.endpoint), { fetch: (url, init = {}) => {
+      const merged = new Headers(init.headers); merged.set('authorization', headers.get('authorization'));
+      return this.fetch(url, { ...init, headers: merged, signal: controller.signal });
+    } });
+    const client = new Client({ name: 'leeway-universal-terminal', version: '0.1.0' }, { capabilities: {} });
+    try { await client.connect(transport); return await operation(client); }
+    catch (error) {
+      if (controller.signal.aborted) throw new RuntimeUnavailable('UPSTREAM_TIMEOUT');
+      if (/401|403|unauthorized|forbidden/i.test(String(error?.message))) throw new RuntimeUnavailable('UPSTREAM_AUTHORIZATION_DENIED');
+      if (error instanceof RuntimeUnavailable) throw error;
+      throw new RuntimeUnavailable('UPSTREAM_MCP_FAILURE');
+    } finally { clearTimeout(timer); try { await client.close(); } catch { /* transport may already be closed */ } }
   }
-  discover(principal) { return this.request('/terminal/capabilities', {}, principal); }
-  create(principal, input) { return this.request('/terminal/sessions', input, principal); }
-  submit(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/commands`, input, principal); }
-  read(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/output`, input, principal); }
-  cancel(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/cancel`, input, principal); }
-  terminate(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/terminate`, input, principal); }
-  evidence(principal, input) { return this.request(`/terminal/sessions/${encodeURIComponent(input.sessionId)}/evidence`, input, principal); }
+  async discover(principal) {
+    return this.withClient(principal.upstreamToken, async (client) => {
+      const { tools = [] } = await client.listTools();
+      return { service: 'Runtime Fabric MCP', commandTool: tools.some((tool) => tool.name === this.commandToolName) ? this.commandToolName : null,
+        availableOperations: Object.keys(toolNames).filter((operation) => tools.some((tool) => tool.name === toolNames[operation])),
+        discoveredToolNames: tools.map((tool) => tool.name) };
+    });
+  }
+  async command(principal, operation, args = {}, correlationId) {
+    if (operation === 'execute' && !principal.scopes?.includes(this.requiredExecuteScope)) throw new RuntimeUnavailable('EXECUTION_SCOPE_REQUIRED');
+    const request = this.envelope(principal, operation, args, correlationId);
+    return this.withClient(principal.upstreamToken, async (client) => {
+      const { tools = [] } = await client.listTools();
+      const commandTool = tools.find((tool) => tool.name === this.commandToolName);
+      if (!commandTool) throw new RuntimeUnavailable('CANONICAL_COMMAND_TOOL_UNAVAILABLE');
+      const result = await client.callTool({ name: this.commandToolName, arguments: request });
+      if (result.isError) throw new RuntimeUnavailable('UPSTREAM_COMMAND_REJECTED');
+      const text = result.content?.filter((part) => part.type === 'text').map((part) => part.text).join('\n') ?? '';
+      let payload; try { payload = JSON.parse(text); } catch { throw new RuntimeUnavailable('INVALID_UPSTREAM_RESPONSE'); }
+      if (payload?.traceId && payload.traceId !== correlationId) throw new RuntimeUnavailable('CORRELATION_MISMATCH');
+      return payload;
+    });
+  }
+  envelope(principal, operation, args = {}, correlationId) {
+    if (!Object.hasOwn(toolNames, operation)) throw new RuntimeUnavailable('UNSUPPORTED_RUNTIME_OPERATION');
+    if (!principal?.subject || !principal?.tenantId || !correlationId) throw new RuntimeUnavailable('PRINCIPAL_TENANT_OR_CORRELATION_REQUIRED');
+    return { applicationId: this.appId, operation, authorityTier: tiers[operation], traceId: correlationId,
+      args: { ...args, actorPrincipal: principal.subject, tenantId: principal.tenantId }, skillWeave: [] };
+  }
+  async submit(principal, input) { return this.command(principal, 'execute', { command: input.command, requestId: input.requestId }, input.requestId); }
+  async read(principal, input) { return this.command(principal, 'state', { sessionId: input.sessionId, cursor: input.cursor, maxBytes: input.maxBytes }, input.requestId ?? crypto.randomUUID()); }
+  async verify(principal, input) { return this.command(principal, 'verify', input, input.requestId ?? crypto.randomUUID()); }
+  async create() { throw new RuntimeUnavailable('CANONICAL_SESSION_LIFECYCLE_UNAVAILABLE'); }
+  async cancel() { throw new RuntimeUnavailable('CANONICAL_SESSION_LIFECYCLE_UNAVAILABLE'); }
+  async terminate() { throw new RuntimeUnavailable('CANONICAL_SESSION_LIFECYCLE_UNAVAILABLE'); }
+  async evidence() { throw new RuntimeUnavailable('CANONICAL_EVIDENCE_BINDING_UNAVAILABLE'); }
 }
