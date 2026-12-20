@@ -101,10 +101,10 @@ test('session ownership is tenant and subject scoped before delegated read', asy
   const extra = { requestInfo: { headers: {} } };
   await create.handler({ workId: 'w', executable: 'node', arguments: [], cwd: '.', timeoutMs: 1000 }, extra);
   principal = { subject: 'other', tenantId: 'tenant-a' };
-  const denied = await read.handler({ sessionId: 'sid', cursor: 0, maxBytes: 10 }, extra);
+  const denied = await read.handler({ sessionId: 'sid', stdoutOffset: 0, stderrOffset: 0, maxBytes: 10 }, extra);
   assert.equal(denied.isError, true);
   principal = { subject: 'owner', tenantId: 'tenant-b' };
-  const crossTenant = await read.handler({ sessionId: 'sid', cursor: 0, maxBytes: 10 }, extra);
+  const crossTenant = await read.handler({ sessionId: 'sid', stdoutOffset: 0, stderrOffset: 0, maxBytes: 10 }, extra);
   assert.equal(crossTenant.isError, true);
   assert.equal(reads, 0);
 });
