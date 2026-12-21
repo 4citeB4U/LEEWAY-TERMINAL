@@ -72,6 +72,17 @@ export function createTerminalServer({ verifyToken, authorizeOperation, runtime,
 export function createHttpService({ verifyToken = createTokenVerifier({ issuer: process.env.ZITADEL_ISSUER, audience: process.env.ZITADEL_AUDIENCE, jwksUrl: process.env.ZITADEL_JWKS_URL }), authorizeOperation, runtime = new RuntimeClient() } = {}) {
   const transports = new Map(); const sessions = new Map();
   const http = createServer(async (req, res) => {
+    if (req.url === '/healthz' && req.method === 'GET') {
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store'
+      });
+      res.end(JSON.stringify({
+        status: 'alive',
+        service: 'leeway-universal-terminal'
+      }));
+      return;
+    }
     if (req.url !== '/mcp' || !['GET', 'POST', 'DELETE'].includes(req.method)) { res.writeHead(404).end(); return; }
     const id = req.headers['mcp-session-id'];
     let transport = id ? transports.get(id) : null;
@@ -94,6 +105,6 @@ export function createHttpService({ verifyToken = createTokenVerifier({ issuer: 
 }
 
 if (import.meta.url === `file://${process.argv[1]?.replaceAll('\\', '/')}`) {
-  const host = process.env.HOST ?? '127.0.0.1'; const port = Number(process.env.PORT ?? 4318);
+  const host = process.env.HOST ?? (process.env.PORT ? '0.0.0.0' : '127.0.0.1'); const port = Number(process.env.PORT ?? 4318);
   createHttpService().listen(port, host, () => process.stderr.write(`LeeWay Terminal MCP listening on ${host}:${port}/mcp\n`));
 }
