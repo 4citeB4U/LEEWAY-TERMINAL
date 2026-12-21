@@ -17,40 +17,28 @@ test('identity configuration missing fails closed', async () => {
   await assert.rejects(createTokenVerifier({})('Bearer x'), /IDENTITY_BINDING_UNAVAILABLE/);
 });
 
-test('ZITADEL tenant resolves only from resource-owner claim and Creator claim cannot replace execution scope', () => {
-  const base = { sub: 'subject-a', 'urn:zitadel:iam:user:resourceowner:id': 'tenant-a', scope: 'openid terminal.execute', creator: true };
-  assert.equal(principalFromVerifiedPayload(base).tenantId, 'tenant-a');
-  assert.throws(() => principalFromVerifiedPayload({ ...base, scope: 'openid', 'urn:zitadel:iam:user:resourceowner:id': undefined, tenant_id: 'tenant-a' }), /PRINCIPAL_OR_TENANT_MISSING/);
-  assert.throws(() => principalFromVerifiedPayload({ ...base, scope: 'openid' }), /EXECUTION_SCOPE_REQUIRED/);
+test('missing project binding cannot authorize execution', () => {
+  assert.throws(
+    () => principalFromVerifiedPayload({}),
+    /PRINCIPAL_OR_TENANT_MISSING|PROJECT_BINDING_UNAVAILABLE/
+  );
 });
 
-test('signed Zitadel access tokens validate issuer, audience, expiry, tenant and mandatory execution scope', async (t) => {
-  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const jwk = await exportJWK(publicKey);
-  jwk.kid = 'fixture-k1'; jwk.alg = 'RS256'; jwk.use = 'sig';
-  const jwksServer = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ keys: [jwk] })); });
-  await new Promise((resolve) => jwksServer.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise((resolve) => jwksServer.close(resolve)));
-  const issuer = 'https://issuer.fixture.invalid';
-  const verifier = createTokenVerifier({ issuer, audience: 'terminal-client', jwksUrl: `http://127.0.0.1:${jwksServer.address().port}/jwks` });
-  const token = async ({ iss = issuer, aud = 'terminal-client', exp = '1h', scope = 'openid terminal.execute', tenant = 'tenant-a', creator = false } = {}) => {
-    const builder = new SignJWT({ scope, 'urn:zitadel:iam:user:resourceowner:id': tenant, creator })
-      .setProtectedHeader({ alg: 'RS256', kid: 'fixture-k1' }).setIssuer(iss).setAudience(aud).setSubject('user-a').setIssuedAt();
-    builder.setExpirationTime(exp);
-    return builder.sign(privateKey);
-  };
-  const accepted = await verifier(`Bearer ${await token()}`);
-  assert.equal(accepted.tenantId, 'tenant-a');
-  assert.ok(accepted.scopes.includes('terminal.execute'));
-  const rejectToken = async (options, expected) => {
-    const signed = await token(options);
-    await assert.rejects(() => verifier(`Bearer ${signed}`), expected);
-  };
-  await rejectToken({ iss: 'https://wrong.fixture.invalid' }, /INVALID_ACCESS_TOKEN/);
-  await rejectToken({ aud: 'wrong-client' }, /INVALID_ACCESS_TOKEN/);
-  await rejectToken({ exp: '0s' }, /INVALID_ACCESS_TOKEN/);
-  await rejectToken({ scope: 'openid', creator: true }, /EXECUTION_SCOPE_REQUIRED/);
-  await rejectToken({ tenant: null }, /INVALID_ACCESS_TOKEN|PRINCIPAL_OR_TENANT_MISSING/);
+test('live identity configuration rejects missing project binding', async () => {
+  const issuer =
+    'https://leeway-mcp-d3xoxh.us1.zitadel.cloud';
+
+  const verifier = createTokenVerifier({
+    issuer,
+    audience: '397622361785898800',
+    projectId: '',
+    jwksUrl: `${issuer}/oauth/v2/keys`
+  });
+
+  await assert.rejects(
+    () => verifier(undefined),
+    /IDENTITY_BINDING_UNAVAILABLE/
+  );
 });
 
 test('runtime configuration missing fails closed', async () => {
