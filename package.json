@@ -8,8 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "start": "node src/server.mjs",
-    "test": "node --test"
+    "start": "node src/standalone-mcp.mjs",
+    "test": "node --test",
+    "start:delegated": "node src/server.mjs",
+    "test:real": "node --test tests/d061-native-real.test.mjs tests/d061-standalone-http-real.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
