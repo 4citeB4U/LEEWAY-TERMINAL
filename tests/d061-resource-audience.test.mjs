@@ -9,7 +9,10 @@ HOW: Deterministic policy unit tests.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requireResourceAudience } from '../src/auth.mjs';
+import {
+  principalFromVerifiedPayload,
+  requireResourceAudience
+} from '../src/auth.mjs';
 
 const resource = 'urn:leeway:terminal:qualification';
 
@@ -21,6 +24,44 @@ test('exact resource audience accepted', () => {
 test('multiple audiences preserve exact resource match', () => {
   assert.doesNotThrow(() =>
     requireResourceAudience({ aud: ['project', resource] }, resource));
+});
+
+test('ZITADEL resource project ID is a valid resource audience', () => {
+  const projectId = '404980627817914549';
+  assert.doesNotThrow(() =>
+    requireResourceAudience({ aud: projectId }, projectId));
+});
+
+test('resource audience alone cannot replace the project role', () => {
+  const projectId = '404980627817914549';
+  assert.throws(
+    () => principalFromVerifiedPayload({
+      sub: 'agent-lee',
+      'urn:zitadel:iam:user:resourceowner:id': '397621082842019055',
+      aud: projectId
+    }, 'terminal.execute', projectId),
+    { code: 'PROJECT_EXECUTION_ROLE_REQUIRED' }
+  );
+});
+
+test('resource role is bound to the matching tenant', () => {
+  const projectId = '404980627817914549';
+  const tenantId = '397621082842019055';
+  const claim = `urn:zitadel:iam:org:project:${projectId}:roles`;
+
+  assert.doesNotThrow(() => principalFromVerifiedPayload({
+    sub: 'agent-lee',
+    'urn:zitadel:iam:user:resourceowner:id': tenantId,
+    [claim]: { 'terminal.execute': { [tenantId]: 'leeway.local' } }
+  }, 'terminal.execute', projectId));
+
+  assert.throws(() => principalFromVerifiedPayload({
+    sub: 'agent-lee',
+    'urn:zitadel:iam:user:resourceowner:id': tenantId,
+    [claim]: { 'terminal.execute': { 'another-tenant': 'leeway.local' } }
+  }, 'terminal.execute', projectId), {
+    code: 'PROJECT_EXECUTION_ROLE_REQUIRED'
+  });
 });
 
 test('project-only audience rejected', () => {

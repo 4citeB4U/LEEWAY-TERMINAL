@@ -55,21 +55,19 @@ export function createStandaloneHttpService({
   projectId = process.env.ZITADEL_PROJECT_ID,
   jwksUrl = process.env.ZITADEL_JWKS_URL,
   resourceUrl = process.env.TERMINAL_PUBLIC_URL,
-  resourceAudience = process.env.TERMINAL_RESOURCE_AUDIENCE,
-  requireResourceBinding =
-    process.env.TERMINAL_REQUIRE_RESOURCE_BINDING === 'true'
+  resourceAudience = process.env.TERMINAL_RESOURCE_AUDIENCE
 } = {}) {
 
   const verify = createTokenVerifier({
-    issuer, audience, projectId, jwksUrl,
-    resourceAudience, requireResourceBinding
+    issuer, audience, projectId, jwksUrl, resourceAudience
   });
 
   const provider = new StandaloneSessionProvider();
   const transports = new Map();
 
   const configured = Boolean(
-    issuer && audience && projectId && jwksUrl
+    issuer && audience && projectId && jwksUrl &&
+    resourceAudience && resourceAudience !== audience
   );
 
   let resource;

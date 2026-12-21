@@ -109,8 +109,7 @@ export function createTokenVerifier({
   jwksUrl,
   projectId = process.env.ZITADEL_PROJECT_ID,
   requiredScope = 'terminal.execute',
-  resourceAudience,
-  requireResourceBinding = false
+  resourceAudience
 }) {
   if (!issuer || !audience || !jwksUrl || !projectId) {
     return async () => {
@@ -118,6 +117,16 @@ export function createTokenVerifier({
         'IDENTITY_BINDING_UNAVAILABLE'
       );
     };
+  }
+
+  if (!resourceAudience) {
+    return async () => {
+      throw new AuthorizationError('RESOURCE_BINDING_UNAVAILABLE');
+    };
+  }
+
+  if (resourceAudience === audience) {
+    throw new AuthorizationError('DISTINCT_RESOURCE_BINDING_REQUIRED');
   }
 
   const keyUrl = new URL(jwksUrl);
@@ -162,13 +171,7 @@ export function createTokenVerifier({
       );
     }
 
-    if (requireResourceBinding) {
-      if (resourceAudience === audience || resourceAudience === projectId) {
-        throw new AuthorizationError('DISTINCT_RESOURCE_BINDING_REQUIRED');
-      }
-
-      requireResourceAudience(payload, resourceAudience);
-    }
+    requireResourceAudience(payload, resourceAudience);
 
     /* D061_LIVE_ACCESS_TOKEN_GATE */
     const principal = principalFromVerifiedPayload(
