@@ -144,11 +144,81 @@ export function createTokenVerifier({
       );
     }
 
-    return principalFromVerifiedPayload(
+    /* D061_LIVE_ACCESS_TOKEN_GATE */
+    const principal = principalFromVerifiedPayload(
       payload,
       requiredScope,
       projectId
     );
+
+    try {
+      const discoveryResponse = await fetch(
+        new URL('/.well-known/openid-configuration', issuer),
+        {
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000)
+        }
+      );
+
+      if (!discoveryResponse.ok) {
+        throw new Error('OIDC_DISCOVERY_FAILED');
+      }
+
+      const discovery = await discoveryResponse.json();
+
+      if (discovery.issuer !== issuer) {
+        throw new Error('OIDC_ISSUER_MISMATCH');
+      }
+
+      const userInfoUrl = new URL(
+        discovery.userinfo_endpoint
+      );
+
+      if (
+        userInfoUrl.protocol !== 'https:' ||
+        userInfoUrl.origin !== issuerUrl.origin ||
+        userInfoUrl.username ||
+        userInfoUrl.password
+      ) {
+        throw new Error('UNTRUSTED_USERINFO_ENDPOINT');
+      }
+
+      const response = await fetch(userInfoUrl, {
+        method: 'GET',
+        headers: {
+          Authorization: authorization,
+          Accept: 'application/json'
+        },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000)
+      });
+
+      if (!response.ok) {
+        throw new Error('ACCESS_TOKEN_REJECTED');
+      }
+
+      const userInfo = await response.json();
+
+      if (
+        typeof userInfo.sub !== 'string' ||
+        userInfo.sub !== principal.subject
+      ) {
+        throw new Error('ACCESS_TOKEN_SUBJECT_MISMATCH');
+      }
+
+      if (
+        typeof payload.exp !== 'number' ||
+        payload.exp <= Math.floor(Date.now() / 1000)
+      ) {
+        throw new Error('ACCESS_TOKEN_EXPIRED');
+      }
+    } catch {
+      throw new AuthorizationError(
+        'INVALID_ACCESS_TOKEN'
+      );
+    }
+
+    return principal;
   };
 }
 
