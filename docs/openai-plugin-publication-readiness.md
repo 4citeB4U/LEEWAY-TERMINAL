@@ -40,7 +40,7 @@ Official references:
 
 | Gate | State | Evidence or boundary |
 | --- | --- | --- |
-| Standalone Terminal MCP | Existing candidate | Seven tools are recorded in the preserved checkpoint at `2d06432288af237f18d87411d8b5528e21f3ed15`. |
+| Standalone Terminal MCP | Existing candidate | The preserved candidate contract at `2d06432288af237f18d87411d8b5528e21f3ed15` records nine delegated tools. The standalone native development server currently exposes two native commands (`node.version`, `node.help`); do not conflate the candidate interface with a live Runtime binding. |
 | Candidate OAuth | Qualified historically | Resource-bound access, PKCE, and native execution evidence remain in the D061 engineering timeline and checkpoints. |
 | Current ChatGPT connection | Not created | Earlier custom-app draft required a user-defined OAuth client ID and was closed without creating an app. |
 | ChatGPT OAuth callback | Not registered | The loopback callback used by PKCE qualification is not a ChatGPT callback and must not be reused. The current platform callback must be read from the actual plugin dashboard flow. |
@@ -49,16 +49,16 @@ Official references:
 | Publisher verification | Not established | “LeeWay Industries” is the requested publisher name; OpenAI business verification has not been observed. |
 | Product website, privacy, terms, and support URLs | Not established | No URL is inserted until its publisher ownership and public availability are verified. |
 | Reviewer account | Not established | Requires an individually authorized, isolated identity and real restricted execution. |
-| Invitations and access requests | Not implemented or qualified | No canonical access-management or durable invitation-store binding has been established. |
+| Invitations and access requests | Blocked at authority discovery | A targeted search of the local authorized Agent Skills and Terminal sources found no canonical invitation store, access-request API, or role-revocation contract. Implementing a Terminal-owned store would duplicate identity/access authority and cannot establish production grants. |
 | Veritas and Receipt Authority | Not qualified | Independent review and canonical receipt admission remain open. |
 | Public submission and catalog listing | Not submitted | No submission ID, approval, publication, or permanent listing URL exists in the evidence reviewed. |
 
 ## Next actions
 
-1. Complete current-session protected-operation admission for the existing Zitadel management credential.
+1. **Protected operation admission:** Canonical `leeway-bootstrap-authority` and `leeway-tool-gateway` discovery were invoked on 2026-12-22. Both returned their governing documentation only. No task-scoped grant ID, capability ID, runtime identity, scope, or expiry was exposed. Existing session receipt remains `PARTIAL_UNTIL_TASK_SPECIFIC_RUNTIME_GATES_VERIFIED`; the DPAPI credential remains untouched. The next eligible operation is to obtain the existing canonical session admission through an operational Tool Gateway adapter, then use its exact authorized READ capability to inspect the existing Zitadel app. Do not mint a substitute grant or credential.
 2. Read back the existing ChatGPT application, preserving its current callbacks and client settings.
 3. Read the actual ChatGPT plugin callback from the supported dashboard flow and register it through the authorized provider operation.
-4. Complete an actual authenticated ChatGPT connection and seven-tool scan against a qualified production endpoint.
+4. Complete an actual authenticated ChatGPT connection and discover the tools exposed by the qualified production endpoint. Candidate contract has nine delegated tools; standalone native development currently exposes two commands. The intended live tool count must be established by actual platform discovery.
 5. Recover canonical access-request, invitation, role-assignment, persistence, and revocation interfaces before implementing those operations.
 6. Establish publisher identity and the real public company, support, privacy, and terms URLs.
 7. Create and qualify isolated reviewer access, then upload and submit the production package through the official portal.
