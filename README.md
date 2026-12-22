@@ -23,7 +23,9 @@ Runtime Fabric has no confirmed Terminal interface in the source inspected for t
 
 ## Authorization boundary
 
-Zitadel access tokens are verified against configured issuer, audience and JWKS. Tenant identity is accepted only from `urn:zitadel:iam:user:resourceowner:id`; the token must carry `terminal.execute`. A `creator` token claim cannot replace scope. Sensitive operations require a separately injected, operation-bound, unexpired grant decision. The local decision envelope is a candidate adapter interface, not a recovered canonical Creator grant contract, and does not authorize production.
+The standalone server requires `ZITADEL_ISSUER`, `ZITADEL_AUDIENCE`, `ZITADEL_JWKS_URL`, `ZITADEL_PROJECT_ID`, `TERMINAL_RESOURCE_AUDIENCE`, and `TERMINAL_PUBLIC_URL`. `ZITADEL_AUDIENCE` is the project audience of the OAuth client; `ZITADEL_PROJECT_ID` is the project containing the `terminal.execute` role and must match `TERMINAL_RESOURCE_AUDIENCE`. The resource audience must differ from the client project audience. Missing or duplicate resource binding keeps protected-resource metadata unavailable and rejects MCP requests.
+
+The verifier checks the signed access token, exact issuer, client project audience, resource project audience, expiry, subject and tenant. It then requires `terminal.execute` in the project-specific Zitadel roles claim, with a binding for the token's `urn:zitadel:iam:user:resourceowner:id` tenant. An audience match cannot substitute for that role and tenant binding. OAuth clients request the resource project's audience with `urn:zitadel:iam:org:project:id:<resource-project-id>:aud` and request project-role claims with `urn:zitadel:iam:org:projects:roles`. A `creator` token claim cannot replace the resource role. Sensitive operations require a separately injected, operation-bound, unexpired grant decision. The local decision envelope is a candidate adapter interface, not a recovered canonical Creator grant contract, and does not authorize production.
 
 ## Development evidence
 

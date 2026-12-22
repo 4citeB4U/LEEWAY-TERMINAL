@@ -17,6 +17,40 @@ test('identity configuration missing fails closed', async () => {
   await assert.rejects(createTokenVerifier({})('Bearer x'), /IDENTITY_BINDING_UNAVAILABLE/);
 });
 
+test('resource audience binding is mandatory', async () => {
+  const issuer = 'https://issuer.example';
+  const verifier = createTokenVerifier({
+    issuer,
+    audience: '397622361785898800',
+    projectId: '404980627817914549',
+    jwksUrl: `${issuer}/oauth/v2/keys`
+  });
+
+  await assert.rejects(
+    () => verifier('Bearer x'),
+    /RESOURCE_BINDING_UNAVAILABLE/
+  );
+});
+
+test('resource audience must be distinct from the client project audience', () => {
+  const issuer = 'https://issuer.example';
+  assert.throws(() => createTokenVerifier({
+    issuer,
+    audience: '397622361785898800',
+    projectId: '404980627817914549',
+    jwksUrl: `${issuer}/oauth/v2/keys`,
+    resourceAudience: '397622361785898800'
+  }), /DISTINCT_RESOURCE_BINDING_REQUIRED/);
+
+  assert.doesNotThrow(() => createTokenVerifier({
+    issuer,
+    audience: '397622361785898800',
+    projectId: '404980627817914549',
+    jwksUrl: `${issuer}/oauth/v2/keys`,
+    resourceAudience: '404980627817914549'
+  }));
+});
+
 test('missing project binding cannot authorize execution', () => {
   assert.throws(
     () => principalFromVerifiedPayload({}),

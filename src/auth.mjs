@@ -87,12 +87,29 @@ export function principalFromVerifiedPayload(
   });
 }
 
+export function requireResourceAudience(payload, resourceAudience) {
+  if (typeof resourceAudience !== 'string' || !resourceAudience) {
+    throw new AuthorizationError('RESOURCE_BINDING_UNAVAILABLE');
+  }
+
+  const audiences = typeof payload?.aud === 'string'
+    ? [payload.aud]
+    : Array.isArray(payload?.aud)
+      ? payload.aud
+      : [];
+
+  if (!audiences.includes(resourceAudience)) {
+    throw new AuthorizationError('RESOURCE_AUDIENCE_REQUIRED');
+  }
+}
+
 export function createTokenVerifier({
   issuer,
   audience,
   jwksUrl,
   projectId = process.env.ZITADEL_PROJECT_ID,
-  requiredScope = 'terminal.execute'
+  requiredScope = 'terminal.execute',
+  resourceAudience
 }) {
   if (!issuer || !audience || !jwksUrl || !projectId) {
     return async () => {
@@ -100,6 +117,16 @@ export function createTokenVerifier({
         'IDENTITY_BINDING_UNAVAILABLE'
       );
     };
+  }
+
+  if (!resourceAudience) {
+    return async () => {
+      throw new AuthorizationError('RESOURCE_BINDING_UNAVAILABLE');
+    };
+  }
+
+  if (resourceAudience === audience) {
+    throw new AuthorizationError('DISTINCT_RESOURCE_BINDING_REQUIRED');
   }
 
   const keyUrl = new URL(jwksUrl);
@@ -143,6 +170,8 @@ export function createTokenVerifier({
         'INVALID_ACCESS_TOKEN'
       );
     }
+
+    requireResourceAudience(payload, resourceAudience);
 
     /* D061_LIVE_ACCESS_TOKEN_GATE */
     const principal = principalFromVerifiedPayload(

@@ -14,10 +14,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTokenVerifier } from '../src/auth.mjs';
 
-const issuer =
-  'https://leeway-mcp-d3xoxh.us1.zitadel.cloud';
-
-const projectId = '397622361785898800';
+const issuer = process.env.ZITADEL_ISSUER;
+const audience = process.env.ZITADEL_AUDIENCE;
+const projectId = process.env.ZITADEL_PROJECT_ID;
+const resourceAudience = process.env.TERMINAL_RESOURCE_AUDIENCE;
 
 test('genuine Zitadel authorization boundary', async () => {
   const accessToken =
@@ -35,6 +35,11 @@ test('genuine Zitadel authorization boundary', async () => {
     idToken,
     'GENUINE_ID_TOKEN_REQUIRED'
   );
+
+  assert.ok(issuer, 'ZITADEL_ISSUER_REQUIRED');
+  assert.ok(audience, 'ZITADEL_AUDIENCE_REQUIRED');
+  assert.ok(projectId, 'ZITADEL_PROJECT_ID_REQUIRED');
+  assert.ok(resourceAudience, 'TERMINAL_RESOURCE_AUDIENCE_REQUIRED');
 
   assert.notEqual(accessToken, idToken);
 
@@ -54,10 +59,11 @@ test('genuine Zitadel authorization boundary', async () => {
 
   const verify = createTokenVerifier({
     issuer,
-    audience: projectId,
+    audience,
     projectId,
     jwksUrl: discovery.jwks_uri,
-    requiredScope: 'terminal.execute'
+    requiredScope: 'terminal.execute',
+    resourceAudience
   });
 
   const principal = await verify(

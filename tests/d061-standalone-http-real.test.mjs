@@ -80,3 +80,32 @@ test('real HTTP health and protected MCP boundary', async () => {
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('resource audience is required before metadata or MCP is ready', async () => {
+  const issuer = 'https://issuer.example';
+  const server = createStandaloneHttpService({
+    issuer,
+    audience: '397622361785898800',
+    projectId: '404980627817914549',
+    jwksUrl: `${issuer}/oauth/v2/keys`,
+    resourceUrl: 'https://terminal.example/mcp'
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const health = await (await fetch(`${origin}/healthz`)).json();
+    assert.equal(health.identityConfigured, false);
+
+    const metadata = await fetch(
+      `${origin}/.well-known/oauth-protected-resource/mcp`
+    );
+    assert.equal(metadata.status, 503);
+    assert.equal((await metadata.json()).error, 'RESOURCE_BINDING_UNAVAILABLE');
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
