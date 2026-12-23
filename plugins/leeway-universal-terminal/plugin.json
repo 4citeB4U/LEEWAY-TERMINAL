@@ -18,7 +18,11 @@
         ],
         "longDescription": "Independent agent-agnostic, model-agnostic and OS-agnostic Terminal MCP using Zitadel authentication.",
         "displayName": "LeeWay Universal Terminal",
-        "developerName": "Leonard J Lee"
+        "developerName": "Leonard J Lee",
+        "websiteURL": "https://4citeb4u.github.io/LeeWay-Universal-Terminal/",
+        "supportURL": "https://4citeb4u.github.io/LeeWay-Universal-Terminal/support.html",
+        "privacyPolicyURL": "https://4citeb4u.github.io/LeeWay-Universal-Terminal/privacy.html",
+        "termsOfServiceURL": "https://4citeb4u.github.io/LeeWay-Universal-Terminal/terms.html"
       }
     }
   }
