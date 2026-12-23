@@ -12,7 +12,7 @@ This page is the current contributor handoff for the public marketplace track. K
 
 | Item | Location |
 | --- | --- |
-| MCP server source and plugin package | [`plugins/leeway-universal-terminal/`](../plugins/leeway-universal-terminal/) |
+| Marketplace plugin package | [`plugins/leeway-universal-terminal/`](../plugins/leeway-universal-terminal/) |
 | Public product site | [LeeWay Universal Terminal](https://4citeb4u.github.io/LeeWay-Universal-Terminal/) |
 | Public support page | [support.html](https://4citeb4u.github.io/LeeWay-Universal-Terminal/support.html) |
 | Public privacy policy | [privacy.html](https://4citeb4u.github.io/LeeWay-Universal-Terminal/privacy.html) |
