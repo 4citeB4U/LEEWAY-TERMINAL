@@ -32,6 +32,8 @@ The browser adapter is **not configured or qualified**. Public checks found:
 - The candidate service's `/healthz` responded with `identityConfigured: true` and `authenticatedExecutionVerified: false`.
 - An OPTIONS preflight for `https://4citeb4u.github.io` to `/mcp` returned HTTP 404, with no `Access-Control-Allow-Origin` response header.
 
+The standalone source now supports exact HTTPS origins through the optional `TERMINAL_BROWSER_ORIGINS` setting. For Pages, configure the exact origin `https://4citeb4u.github.io` (without the repository path). The candidate service must be deployed with that origin before the preflight can pass; this source change does not establish the live service's configuration. CORS is not an authorization control.
+
 The existing ChatGPT client registration, browser callback/origin registration, authenticated tool schemas and a browser-safe token lifecycle have not been read back. Consequently this GitHub Pages site sends no MCP request, opens no OAuth flow, stores no token and claims no live session or command execution. A browser adapter requires the service and identity owners to authorize and configure the Pages origin and client flow first; do not bypass CORS or proxy commands through Pages.
 
 ## Local checks

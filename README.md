@@ -44,6 +44,8 @@ GitHub Pages is static hosting; it does not run the Terminal server or proxy pri
 - An OPTIONS request for the expected GitHub Pages origin to `/mcp` returned HTTP 404, with no `Access-Control-Allow-Origin` header.
 - The ChatGPT OAuth client's browser suitability, exact callback/origin registration, authenticated tool schemas and browser token lifecycle have not been verified.
 
+The standalone source now supports an exact HTTPS origin allowlist through the optional `TERMINAL_BROWSER_ORIGINS` comma-separated setting. For the Pages site, the configured origin is `https://4citeb4u.github.io` (the repository subpath is not part of an origin). The deployed service must be updated and configured with that origin before the preflight can pass; this repository does not change the live host configuration. CORS does not provide authentication or authorize execution.
+
 Therefore the website sends no MCP request, opens no OAuth flow, stores no access token and claims no live session or command execution. Do not bypass CORS, embed secrets, weaken authorization or proxy commands through Pages. The actual public browser connection requires the service and identity owners to qualify an approved client and origin.
 
 ## Installation, OAuth and development
@@ -78,7 +80,7 @@ Runtime Fabric has no confirmed Terminal interface in the source inspected for t
 
 ## Authorization boundary
 
-The standalone server requires `ZITADEL_ISSUER`, `ZITADEL_AUDIENCE`, `ZITADEL_JWKS_URL`, `ZITADEL_PROJECT_ID`, `TERMINAL_RESOURCE_AUDIENCE`, and `TERMINAL_PUBLIC_URL`. `ZITADEL_AUDIENCE` is the project audience of the OAuth client; `ZITADEL_PROJECT_ID` is the project containing the `terminal.execute` role and must match `TERMINAL_RESOURCE_AUDIENCE`. The resource audience must differ from the client project audience. Missing or duplicate resource binding keeps protected-resource metadata unavailable and rejects MCP requests.
+The standalone server requires `ZITADEL_ISSUER`, `ZITADEL_AUDIENCE`, `ZITADEL_JWKS_URL`, `ZITADEL_PROJECT_ID`, `TERMINAL_RESOURCE_AUDIENCE`, and `TERMINAL_PUBLIC_URL`. `TERMINAL_BROWSER_ORIGINS` optionally configures exact HTTPS browser origins for CORS; it accepts comma-separated origins only, not paths or wildcards. `ZITADEL_AUDIENCE` is the project audience of the OAuth client; `ZITADEL_PROJECT_ID` is the project containing the `terminal.execute` role and must match `TERMINAL_RESOURCE_AUDIENCE`. The resource audience must differ from the client project audience. Missing or duplicate resource binding keeps protected-resource metadata unavailable and rejects MCP requests.
 
 The verifier checks the signed access token, exact issuer, client project audience, resource project audience, expiry, subject and tenant. It then requires `terminal.execute` in the project-specific Zitadel roles claim, with a binding for the token's `urn:zitadel:iam:user:resourceowner:id` tenant. An audience match cannot substitute for that role and tenant binding. OAuth clients request the resource project's audience with `urn:zitadel:iam:org:project:id:<resource-project-id>:aud` and request project-role claims with `urn:zitadel:iam:org:projects:roles`. A `creator` token claim cannot replace the resource role. Sensitive operations require a separately injected, operation-bound, unexpired grant decision. The local decision envelope is a candidate adapter interface, not a recovered canonical Creator grant contract, and does not authorize production.
 
