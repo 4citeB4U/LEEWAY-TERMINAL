@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node src/standalone-mcp.mjs",
-    "test": "node --test",
+    "test": "node --test && npm run test:agent-ui",
+    "test:agent-ui": "node docs/test.mjs",
     "start:delegated": "node src/server.mjs",
     "test:real": "node --test tests/d061-native-real.test.mjs tests/d061-standalone-http-real.test.mjs"
   },

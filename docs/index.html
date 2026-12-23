@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080d15">
+    <meta name="description" content="LeeWay Universal Terminal browser workspace. Browser authentication is not yet qualified; execution remains disabled until a verified MCP adapter is attached.">
+    <title>LeeWay Universal Terminal</title>
+    <link rel="icon" href="assets/branding/leewaytermbutton.png" type="image/png">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <img src="assets/branding/lewway-teminal-logo.png" alt="LeeWay Universal Terminal">
+      <div>
+        <strong>LEEWAY UNIVERSAL TERMINAL</strong>
+        <small>LeeWay Industries · standalone MCP workspace</small>
+      </div>
+      <span id="status" role="status" aria-live="polite" data-state="DISCONNECTED">Disconnected</span>
+      <button id="space" aria-expanded="false" aria-controls="codespace">CodeSpace</button>
+    </header>
+    <nav aria-label="Terminal tabs and profile">
+      <div id="tabs" role="group" aria-label="Terminal tabs"></div>
+      <button id="add" aria-label="New terminal tab">+</button>
+      <label class="sr-only" for="shell">Workspace profile (display only)</label>
+      <select id="shell" aria-label="Workspace profile (display only)">
+        <option>PowerShell</option>
+        <option>Bash</option>
+        <option>CMD</option>
+      </select>
+    </nav>
+    <main>
+      <section class="terminal" aria-label="Terminal workspace">
+        <div class="toolbar">
+          <span id="context"></span>
+          <button id="copy" type="button">Copy output</button>
+          <button id="clear" type="button">Clear view</button>
+        </div>
+        <pre id="output" tabindex="0" aria-label="Terminal output" aria-live="polite"></pre>
+        <button id="bottom" type="button" hidden>Jump to bottom</button>
+        <label for="command">MCP command ID / script draft</label>
+        <textarea id="command" rows="3" spellcheck="false" placeholder="Allowed command IDs: node.version or node.help"></textarea>
+        <p class="execution-boundary">PowerShell, Bash and CMD are workspace labels only. The standalone source currently allowlists <code>node.version</code> and <code>node.help</code>; no native shell profile is confirmed.</p>
+        <div class="toolbar">
+          <small>Ctrl+Enter to submit · Alt+Up/Down for history</small>
+          <button id="cancel" type="button" disabled title="Cancellation is not exposed by the current standalone MCP tool list">Cancel</button>
+          <button id="run" type="button" disabled>Run</button>
+        </div>
+      </section>
+      <aside id="codespace" hidden>
+        <h2>Agent CodeSpace</h2>
+        <label for="code">Draft code</label>
+        <textarea id="code" spellcheck="false" placeholder="Draft and review code here"></textarea>
+        <label for="notes">Handoff notes</label>
+        <textarea id="notes" rows="4" placeholder="Explain changes and verification"></textarea>
+        <div class="toolbar">
+          <button id="stage" type="button">Stage in terminal</button>
+          <button id="export" type="button">Export handoff</button>
+        </div>
+        <small>Staging does not execute code. Review exports for sensitive content.</small>
+      </aside>
+    </main>
+    <section class="connection-boundary" aria-label="Browser integration status">
+      <strong>Browser adapter: NOT QUALIFIED</strong>
+      <span id="connection-detail">No authenticated adapter attached. The candidate service does not currently pass the GitHub Pages CORS preflight.</span>
+    </section>
+    <footer>
+      <span id="notice" role="status" aria-live="polite">No browser authentication, MCP session or live execution is active.</span>
+    </footer>
+  </body>
+</html>

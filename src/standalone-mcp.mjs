@@ -33,6 +33,100 @@ import {
 } from './standalone-session.mjs';
 
 const COMMANDS = ['node.version', 'node.help'];
+const CORS_METHODS = new Set(['GET', 'POST', 'DELETE']);
+const CORS_HEADERS = new Set([
+  'authorization',
+  'content-type',
+  'last-event-id',
+  'mcp-protocol-version',
+  'mcp-session-id'
+]);
+
+function parseBrowserOrigins(value) {
+  const entries = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : [];
+  const origins = new Set();
+
+  for (const entry of entries) {
+    const candidate = String(entry).trim();
+    if (!candidate) continue;
+
+    let origin;
+    try {
+      origin = new URL(candidate);
+    } catch {
+      throw new Error('INVALID_BROWSER_ORIGIN');
+    }
+
+    if (
+      origin.protocol !== 'https:' ||
+      origin.origin !== candidate ||
+      origin.username ||
+      origin.password ||
+      origin.pathname !== '/' ||
+      origin.search ||
+      origin.hash
+    ) {
+      throw new Error('INVALID_BROWSER_ORIGIN');
+    }
+
+    origins.add(origin.origin);
+  }
+
+  return origins;
+}
+
+function applyBrowserCors(req, res, origins) {
+  const requestOrigin = req.headers.origin;
+
+  if (!requestOrigin || !origins.has(requestOrigin)) {
+    return false;
+  }
+
+  res.setHeader('access-control-allow-origin', requestOrigin);
+  res.setHeader(
+    'vary',
+    'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'
+  );
+
+  if (req.method === 'OPTIONS') {
+    const method = req.headers['access-control-request-method']
+      ?.toUpperCase();
+    const headers = String(
+      req.headers['access-control-request-headers'] ?? ''
+    )
+      .split(',')
+      .map(header => header.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (
+      !CORS_METHODS.has(method) ||
+      headers.some(header => !CORS_HEADERS.has(header))
+    ) {
+      return false;
+    }
+
+    res.setHeader(
+      'access-control-allow-methods',
+      [...CORS_METHODS].join(', ')
+    );
+    res.setHeader(
+      'access-control-allow-headers',
+      [...CORS_HEADERS].join(', ')
+    );
+    res.setHeader('access-control-max-age', '600');
+    return true;
+  }
+
+  res.setHeader(
+    'access-control-expose-headers',
+    'Mcp-Session-Id, Mcp-Protocol-Version, WWW-Authenticate'
+  );
+  return true;
+}
 
 function json(res, status, body, headers = {}) {
   if (res.headersSent) return;
@@ -55,9 +149,11 @@ export function createStandaloneHttpService({
   projectId = process.env.ZITADEL_PROJECT_ID,
   jwksUrl = process.env.ZITADEL_JWKS_URL,
   resourceUrl = process.env.TERMINAL_PUBLIC_URL,
-  resourceAudience = process.env.TERMINAL_RESOURCE_AUDIENCE
+  resourceAudience = process.env.TERMINAL_RESOURCE_AUDIENCE,
+  browserOrigins = process.env.TERMINAL_BROWSER_ORIGINS
 } = {}) {
 
+  const allowedBrowserOrigins = parseBrowserOrigins(browserOrigins);
   const verify = createTokenVerifier({
     issuer, audience, projectId, jwksUrl, resourceAudience
   });
@@ -209,6 +305,26 @@ export function createStandaloneHttpService({
   const http = createServer(async (req, res) => {
     try {
       const path = req.url;
+
+      if (req.method === 'OPTIONS') {
+        if (path !== '/mcp') {
+          return json(res, 404, { error: 'NOT_FOUND' });
+        }
+
+        if (!applyBrowserCors(req, res, allowedBrowserOrigins)) {
+          return json(res, 403, { error: 'BROWSER_ORIGIN_NOT_ALLOWED' });
+        }
+
+        res.writeHead(204);
+        return res.end();
+      }
+
+      if (
+        req.headers.origin &&
+        !applyBrowserCors(req, res, allowedBrowserOrigins)
+      ) {
+        return json(res, 403, { error: 'BROWSER_ORIGIN_NOT_ALLOWED' });
+      }
 
       if (path === '/healthz' && req.method === 'GET') {
         return json(res, 200, {
