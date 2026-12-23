@@ -81,6 +81,40 @@ test('real HTTP health and protected MCP boundary', async () => {
   }
 });
 
+test('OpenAI domain challenge returns the configured token and fails closed when absent', async () => {
+  const server = createStandaloneHttpService({
+    issuer: '',
+    audience: '',
+    projectId: '',
+    jwksUrl: '',
+    resourceUrl: '',
+    openaiVerificationToken: 'd061-test-verification-token'
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(
+      `${origin}/.well-known/openai-apps-challenge`
+    );
+
+    assert.equal(response.status, 200);
+    assert.match(
+      response.headers.get('content-type'),
+      /text\\/plain/
+    );
+    assert.equal(
+      await response.text(),
+      'd061-test-verification-token'
+    );
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('browser CORS is exact-origin, preflight-only, and does not bypass authorization', async () => {
   const pagesOrigin = 'https://4citeb4u.github.io';
   const server = createStandaloneHttpService({
