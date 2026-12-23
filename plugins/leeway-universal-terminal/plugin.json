@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "leeway-universal-terminal",
+  "version": "1.0.0",
+  "description": "Independent LeeWay Universal Terminal MCP.",
+  "author": {
+    "name": "Leonard J Lee"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "category": "Developer Tools",
+        "logo": "./assets/icon.svg",
+        "defaultPrompt": "Check my Universal Terminal connection.",
+        "shortDescription": "Universal MCP Terminal",
+        "capabilities": [
+          "Interactive"
+        ],
+        "longDescription": "Independent agent-agnostic, model-agnostic and OS-agnostic Terminal MCP using Zitadel authentication.",
+        "displayName": "LeeWay Universal Terminal",
+        "developerName": "Leonard J Lee"
+      }
+    }
+  }
+}

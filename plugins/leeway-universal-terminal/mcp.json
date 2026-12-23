@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "leeway-universal-terminal": {
+      "url": "https://terminal-mcp-staging.up.railway.app/mcp",
+      "type": "streamable-http",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": {
+              "mode": "provided",
+              "clientId": "397629401371514672",
+              "tokenEndpointAuthMethod": "none"
+            },
+            "defaultScopes": [
+              "openid",
+              "profile",
+              "urn:zitadel:iam:org:project:id:397622361785898800:aud",
+              "urn:zitadel:iam:org:project:id:404980627817914549:aud",
+              "urn:zitadel:iam:org:id:397621082842019055",
+              "urn:zitadel:iam:user:resourceowner",
+              "urn:zitadel:iam:org:projects:roles",
+              "urn:zitadel:iam:org:project:role:terminal.execute"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
