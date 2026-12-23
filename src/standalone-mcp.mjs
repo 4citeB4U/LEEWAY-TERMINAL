@@ -196,25 +196,35 @@ export function createStandaloneHttpService({
     });
 
     function tool(name, description, schema, operation) {
-      mcp.tool(
+      const annotationByTool = {
+        terminal_capabilities: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        terminal_session_create: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        terminal_command_submit: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        terminal_session_status: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        terminal_output_read: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        terminal_session_terminate: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+        terminal_evidence_get: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+      };
+
+      const annotations = annotationByTool[name];
+      if (!annotations) {
+        throw new Error(`MISSING_TOOL_ANNOTATION:${name}`);
+      }
+
+      mcp.registerTool(
         name,
-        description,
-        schema,
+        { description, inputSchema: schema, annotations },
         async (args, extra) => {
           try {
             const principal = await verify(
-              bearerFromHeaders(
-                extra?.requestInfo?.headers
-              )
+              bearerFromHeaders(extra?.requestInfo?.headers)
             );
 
             if (!samePrincipal(owner, principal)) {
               throw new Error('SESSION_OWNER_MISMATCH');
             }
 
-            const result = await operation(
-              principal, args
-            );
+            const result = await operation(principal, args);
 
             return {
               content: [{
