@@ -1,4 +1,4 @@
-# LeeWay Universal Terminal MCP
+# LeeWay Universal Terminal — Standalone MCP & Browser Interface
 
 <!-- LEEWAY HEADER — DO NOT REMOVE
 REGION: LEEWAY.TERMINAL.REPOSITORY.AUTHORITY
@@ -13,7 +13,62 @@ HOW = Require verified identity, operation grants and owner-supplied adapters.
 AUTHORITY: Identity, Runtime, Device Bridge, Veritas and Receipt Authority remain separately owned.
 -->
 
-Terminal is an agent-agnostic MCP interface. It does not own identity, Runtime Fabric, Supervisor, Resource Governor, Formula, Veritas, Receipt Authority, Continuum or Learning Ledger.
+**LeeWay Universal Terminal** is a standalone, agent-agnostic, LLM-agnostic and OS-agnostic MCP product from **LeeWay Industries**, developed by **Leonard J Lee**. The browser workspace is the human-facing interface; the native MCP plugin is the agent-facing interface. Both target the same standalone Terminal service. This product is separate from the LeeWay Terminal integrated into Device Bridge.
+
+<p align="center">
+  <img src="docs/assets/branding/lewway-teminal-logo.png" width="430" alt="Official LeeWay Universal Terminal logo">
+</p>
+<p align="center">
+  <img src="docs/assets/branding/leewaytermbutton.png" width="120" alt="Official LeeWay Terminal button mark">
+  &nbsp;&nbsp;
+  <img src="docs/assets/branding/terminal%20banner.png" width="390" alt="Official LeeWay Universal Terminal banner">
+</p>
+
+- **Existing browser UI:** [`docs/index.html`](docs/index.html), served as static files.
+- **Developer docs:** [`docs/README.md`](docs/README.md).
+- **Native plugin:** [`plugins/leeway-universal-terminal/`](plugins/leeway-universal-terminal/).
+- **Repository:** [4citeB4U/LeeWay-Universal-Terminal](https://github.com/4citeB4U/LeeWay-Universal-Terminal).
+- **Expected Pages URL:** [https://4citeb4u.github.io/LeeWay-Universal-Terminal/](https://4citeb4u.github.io/LeeWay-Universal-Terminal/). The site is not live until the `main` deployment and public response are verified.
+
+## Browser workspace and connection truth
+
+The existing browser UI is preserved in `docs/`, including PowerShell/Bash/CMD workspace labels, multiple tabs, per-tab history, output and scrolling, Agent CodeSpace, command staging, handoff export, keyboard shortcuts, Run and Cancel controls. The profile selector is **display context only**: the standalone native provider source allowlists `node.version` and `node.help`, not those operating-system shells.
+
+The UI starts **Disconnected**. Run remains disabled until a trusted host adapter freshly confirms authenticated identity, MCP initialization and an authorized server session mapped to the selected UI tab. Cancellation is available only if an authenticated server capability explicitly supports it. The standalone seven-tool source does not expose a cancellation tool.
+
+GitHub Pages is static hosting; it does not run the Terminal server or proxy privileged commands. The browser adapter is not configured or qualified:
+
+- The candidate endpoint's protected-resource metadata returned HTTP 200 and named the configured Zitadel issuer.
+- Zitadel's OIDC discovery endpoint returned HTTP 200 and advertised PKCE `S256`.
+- The candidate service `/healthz` returned `identityConfigured: true` and `authenticatedExecutionVerified: false`.
+- An OPTIONS request for the expected GitHub Pages origin to `/mcp` returned HTTP 404, with no `Access-Control-Allow-Origin` header.
+- The ChatGPT OAuth client's browser suitability, exact callback/origin registration, authenticated tool schemas and browser token lifecycle have not been verified.
+
+Therefore the website sends no MCP request, opens no OAuth flow, stores no access token and claims no live session or command execution. Do not bypass CORS, embed secrets, weaken authorization or proxy commands through Pages. The actual public browser connection requires the service and identity owners to qualify an approved client and origin.
+
+## Installation, OAuth and development
+
+The native package declares a provided Zitadel OAuth client and Streamable HTTP in [`plugins/leeway-universal-terminal/mcp.json`](plugins/leeway-universal-terminal/mcp.json). It targets the staging candidate `https://terminal-mcp-staging.up.railway.app/mcp`, with issuer `https://leeway-mcp-d3xoxh.us1.zitadel.cloud`. The existing eight scopes remain in that package; they are not browser-client approval or proof of access.
+
+Use the native plugin through an MCP host that supports the package's transport and OAuth configuration. Read the [plugin package guide](plugins/leeway-universal-terminal/README.md) and [publication readiness record](docs/openai-plugin-publication-readiness.md). Verify callback, client type, audience, tenant role, user admission and server tool discovery with the respective owners before connecting.
+
+For source development:
+
+```sh
+npm ci
+npm test
+npm start
+```
+
+The browser UI requires HTTP(S) for ES modules. `npm test` includes the server regression suite, original browser UI checks, and new adapter-state/static-site checks. `npm start` starts the local standalone MCP; a local process is not a public deployment or a browser-authorized connection.
+
+## Supported platforms and session boundaries
+
+The CI matrix exercises source fixtures on Ubuntu, Windows and macOS with Node.js 22. This does not claim that a live Terminal execution host or a particular MCP client has been qualified on each OS. The browser interface is static HTML/CSS/JavaScript and keeps the original three profile labels without claiming native shell support.
+
+The standalone native provider owns principal-scoped, bounded in-process sessions and a fixed command allowlist. It does not establish durable cross-process recovery, cross-interface session discovery, agent activity subscriptions, or session synchronization. Session state and evidence are only visible through actual authenticated tools supported by the running server; no cross-user or cross-tenant access is implied. Local execution measurements are not canonical authority receipts.
+
+Terminal is an agent-agnostic MCP interface. It does not own agents, workforce scheduling, identity authority, Supervisor, Runtime Fabric, Formula, Veritas or Receipt Authority.
 
 ## Current adapters
 
