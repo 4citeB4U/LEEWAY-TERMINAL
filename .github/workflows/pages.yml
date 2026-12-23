@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/pages.yml"
+      - "plugins/leeway-universal-terminal/**"
   workflow_dispatch:
 
 permissions:
@@ -37,10 +38,24 @@ jobs:
         run: npm test
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload the existing browser UI
+      - name: Assemble site and marketplace package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _site/downloads
+          cp -R docs/. _site/
+          (
+            cd plugins/leeway-universal-terminal
+            zip -q -r "$GITHUB_WORKSPACE/_site/downloads/leeway-universal-terminal.zip" .
+          )
+          for file in plugin.json mcp.json README.md assets/icon.svg; do
+            unzip -Z1 _site/downloads/leeway-universal-terminal.zip | grep -Fx "$file" >/dev/null
+          done
+          test -s _site/downloads/leeway-universal-terminal.zip
+      - name: Upload site and marketplace package
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: _site
 
   deploy:
     if: github.ref == 'refs/heads/main'
