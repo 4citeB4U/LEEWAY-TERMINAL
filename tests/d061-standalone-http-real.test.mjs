@@ -81,7 +81,7 @@ test('real HTTP health and protected MCP boundary', async () => {
   }
 });
 
-test('OpenAI domain challenge returns the configured token and fails closed when absent', async () => {
+test('OpenAI domain challenge returns the configured token', async () => {
   const server = createStandaloneHttpService({
     issuer: '',
     audience: '',
@@ -103,11 +103,40 @@ test('OpenAI domain challenge returns the configured token and fails closed when
     assert.equal(response.status, 200);
     assert.match(
       response.headers.get('content-type'),
-      /text\\/plain/
+      /text\/plain/
     );
     assert.equal(
       await response.text(),
       'd061-test-verification-token'
+    );
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('OpenAI domain challenge fails closed when no token is configured', async () => {
+  const server = createStandaloneHttpService({
+    issuer: '',
+    audience: '',
+    projectId: '',
+    jwksUrl: '',
+    resourceUrl: ''
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(
+      `${origin}/.well-known/openai-apps-challenge`
+    );
+
+    assert.equal(response.status, 503);
+    assert.equal(
+      (await response.json()).error,
+      'DOMAIN_VERIFICATION_NOT_CONFIGURED'
     );
   } finally {
     server.closeAllConnections();
