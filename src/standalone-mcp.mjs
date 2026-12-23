@@ -150,7 +150,8 @@ export function createStandaloneHttpService({
   jwksUrl = process.env.ZITADEL_JWKS_URL,
   resourceUrl = process.env.TERMINAL_PUBLIC_URL,
   resourceAudience = process.env.TERMINAL_RESOURCE_AUDIENCE,
-  browserOrigins = process.env.TERMINAL_BROWSER_ORIGINS
+  browserOrigins = process.env.TERMINAL_BROWSER_ORIGINS,
+  openaiVerificationToken = process.env.OPENAI_APP_VERIFICATION_TOKEN
 } = {}) {
 
   const allowedBrowserOrigins = parseBrowserOrigins(browserOrigins);
@@ -334,6 +335,23 @@ export function createStandaloneHttpService({
         !applyBrowserCors(req, res, allowedBrowserOrigins)
       ) {
         return json(res, 403, { error: 'BROWSER_ORIGIN_NOT_ALLOWED' });
+      }
+
+      if (
+        path === '/.well-known/openai-apps-challenge' &&
+        req.method === 'GET'
+      ) {
+        if (!openaiVerificationToken) {
+          return json(res, 503, {
+            error: 'DOMAIN_VERIFICATION_NOT_CONFIGURED'
+          });
+        }
+
+        res.writeHead(200, {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store'
+        });
+        return res.end(openaiVerificationToken);
       }
 
       if (path === '/healthz' && req.method === 'GET') {
