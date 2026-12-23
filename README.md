@@ -7,7 +7,7 @@ TAG: LEEWAY.TERMINAL.ENTRYPOINT.V1
 WHAT = Govern the standalone Terminal MCP integration surface.
 WHY = Expose scoped execution through existing LeeWay authorities.
 WHO = Creator-authorized maintainers and admitted contributors.
-WHERE = 4citeB4U/LEEWAY-TERMINAL.
+WHERE = 4citeB4U/LeeWay-Universal-Terminal.
 WHEN = 2026-12-20.
 HOW = Require verified identity, operation grants and owner-supplied adapters.
 AUTHORITY: Identity, Runtime, Device Bridge, Veritas and Receipt Authority remain separately owned.
@@ -26,6 +26,7 @@ AUTHORITY: Identity, Runtime, Device Bridge, Veritas and Receipt Authority remai
 
 - **Existing browser UI:** [`docs/index.html`](docs/index.html), served as static files.
 - **Developer docs:** [`docs/README.md`](docs/README.md).
+- **Marketplace contributor handoff:** [`docs/marketplace-publication-handoff.md`](docs/marketplace-publication-handoff.md).
 - **Native plugin:** [`plugins/leeway-universal-terminal/`](plugins/leeway-universal-terminal/).
 - **Repository:** [4citeB4U/LeeWay-Universal-Terminal](https://github.com/4citeB4U/LeeWay-Universal-Terminal).
 - **Expected Pages URL:** [https://4citeb4u.github.io/LeeWay-Universal-Terminal/](https://4citeb4u.github.io/LeeWay-Universal-Terminal/). The site is not live until the `main` deployment and public response are verified.
