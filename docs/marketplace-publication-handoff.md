@@ -3,7 +3,8 @@
 **Updated:** 2026-12-23  
 **Product:** LeeWay Universal Terminal  
 **Publisher:** LeeWay Industries  
-**Canonical source:** [4citeB4U/LeeWay-Universal-Terminal](https://github.com/4citeB4U/LeeWay-Universal-Terminal), branch `main`
+**Marketplace package and public-site source:** [4citeB4U/LeeWay-Universal-Terminal](https://github.com/4citeB4U/LeeWay-Universal-Terminal), branch `main`  
+**MCP server authorization candidate:** [4citeB4U/LEEWAY-TERMINAL PR #3](https://github.com/4citeB4U/LEEWAY-TERMINAL/pull/3), branch `feat/d061-resource-bound-authorization`, recorded candidate commit `2d06432288af237f18d87411d8b5528e21f3ed15` (deployment provenance still requires direct readback).
 
 This page is the current contributor handoff for the public marketplace track. Keep work in this repository and continue from the recorded state below. Do not restart discovery or create a second plugin to work around an incomplete draft.
 
@@ -18,13 +19,16 @@ This page is the current contributor handoff for the public marketplace track. K
 | Public terms | [terms.html](https://4citeb4u.github.io/LeeWay-Universal-Terminal/terms.html) |
 | Public package ZIP | [leeway-universal-terminal.zip](https://4citeb4u.github.io/LeeWay-Universal-Terminal/downloads/leeway-universal-terminal.zip) |
 
-The older repository `4citeB4U/LEEWAY-TERMINAL` is not the source of truth for this public product. Never switch the Railway source to it during this publication track.
+The repositories have different responsibilities: `LeeWay-Universal-Terminal` is the source for the public site and marketplace package; `LEEWAY-TERMINAL` is the recorded MCP server authorization candidate. Do not move the marketplace package to the older repo or assume its PR #3 commit is deployed. Read Railway's actual deployment source and commit before asserting the live server provenance. Preserve the existing staging service and Zitadel settings.
 
 ## Product and service boundary
 
 - The Universal Terminal is a standalone Streamable HTTP MCP. It is independent of Device Bridge and of the separate terminal embedded in Device Bridge.
 - Its configured service URL is `https://terminal-mcp-staging.up.railway.app/mcp`, with Zitadel issuer `https://leeway-mcp-d3xoxh.us1.zitadel.cloud`.
 - That URL is a **staging** endpoint. Do not call it production or claim stable production availability. The public marketplace track still needs a qualified production MCP endpoint before final public submission.
+- The supplied continuation record says the staging verifier uses the client-project audience `397622361785898800`, the dedicated Terminal resource project `404980627817914549`, and resource role `terminal.execute`. The project audience must not replace the resource audience or role check.
+- Existing ChatGPT OAuth client ID recorded by the Creator is `397629401371514672`. Its actual redirect URIs and supported scopes must be read from Zitadel before any change. Do not infer it has resource-project access, overwrite callbacks, or create another client.
+- The existing Native PKCE qualification app and Device Authorization app are separate. Preserve both; the local loopback callback is not a ChatGPT callback. Do not copy the Creator's principal ID into a universal user restriction.
 - The documented native command allowlist is `node.version` and `node.help`; this is not an arbitrary shell.
 - The seven MCP tool names are `terminal_capabilities`, `terminal_session_create`, `terminal_command_submit`, `terminal_session_status`, `terminal_output_read`, `terminal_session_terminate`, and `terminal_evidence_get`.
 - An earlier D061 hosted-execution record reported successful initialize, discovery and a real `node.version` session lifecycle (run `3c2c9294-49c8-4f4b-8fc4-66b46beec346`). That historical result does not establish the current production endpoint or marketplace publication.
@@ -46,12 +50,12 @@ These pages were checked after GitHub Pages deployment. Support directs users to
 
 ## Continue from the actual checkpoint
 
-1. Start from the existing public repository's `main` branch. Confirm the repository identity before edits; do not clone or push to `LEEWAY-TERMINAL`.
+1. For site, documentation and marketplace package edits, start from `4citeB4U/LeeWay-Universal-Terminal` `main`. For MCP server code, inspect the recorded `LEEWAY-TERMINAL` PR #3 and its checks. Keep those roles distinct; do not push plugin/site files to the server repo or infer the candidate is deployed.
 2. Keep changes in this repo, run the repository-declared checks and rely on their actual result. Do not describe a local check as hosted or production execution.
 3. Resolve the manifest/draft version mismatch in this repo and build the upload ZIP from the canonical package folder. Preserve the existing OAuth settings and standalone product identity.
 4. Upload that package as an update to the existing LeeWay Universal Terminal marketplace draft. Do not create a private-only plugin or a duplicate listing.
 5. Rerun the portal checks and confirm that the website, support, privacy and terms URLs are accepted and accessible. Record the exact scan findings and resulting draft version in this repository.
-6. Qualify an existing stable production MCP service before representing the product as production-ready. Preserve staging and do not make production/provider changes without an authorized, cost-free existing target.
+6. Verify Railway's live deployment source, commit, environment and service from readback. The supplied record names the existing staging project `e1374bdf-fc9b-4193-802d-f12dd107d5b1`, environment `1a9b6eaa-7fc0-4bc7-ae07-f5cb7dc9ee42`, service `c9b6e6b2-113b-45c6-b0ec-694376251faa` and deployment `749b6b89-c852-403b-bfd9-58dee79f1f5c`; treat these as prior recorded values until current readback confirms them. Qualify an existing stable production MCP service before representing the product as production-ready. Preserve staging and do not make production/provider changes without an authorized, cost-free existing target.
 7. Complete reviewer information only with a dedicated ready-to-use demo account explicitly approved for reviewer use. Never enter administrator credentials, personal credentials, OAuth tokens or secrets in review materials.
 8. A video walkthrough has not been supplied or recorded. The Creator will record or provide the approved walkthrough when the portal requires it.
 9. Stop before signing/submitting any legal attestation or accepting a legal agreement. The Creator must review and perform that action. Do not report a submission or approval until the portal confirms it.
